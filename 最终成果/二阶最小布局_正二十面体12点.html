@@ -155,8 +155,9 @@ const norm=p=>{const l=Math.hypot(...p)||1;return p.map(x=>x/l);};
 let ROT,VIEW;
 function upd(){ROT=mm(Rx(P.tilt*Math.PI/180),Rz(psi));VIEW=mm(Rx(vx),Ry(vy));}
 const world=p=>mv(ROT,p);
-function proj(p){const q=mv(VIEW,p),f=8,s=f/(f-q[2]),S=Math.min(W,H)*.29;
- return{x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2]};}
+/* ★ 正交投影：x/y/z 同一比例尺 S（xyz 等轴比，无透视近大远小） */
+function proj(p){const q=mv(VIEW,p),S=Math.min(W,H)*.29;
+ return{x:W/2+q[0]*S,y:H/2-q[1]*S,z:q[2]};}
 function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
 function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}

@@ -545,8 +545,9 @@ const mv=(M,p)=>[M[0][0]*p[0]+M[0][1]*p[1]+M[0][2]*p[2],M[1][0]*p[0]+M[1][1]*p[1
 let ROT,VIEW;
 const world=p=>mv(ROT,p);
 let FITZ=0,FITS=1; // 自动取景：相机对准蛋体 z 包络中点（或 0），按最大半尺寸缩放，校准后偏心不裁切
-function proj(p){const q=mv(VIEW,[p[0],p[1],p[2]-FITZ]),f=8,s=f/(f-q[2]),S=Math.min(W,H)*.29*FITS;
- return{x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2]};}
+/* ★ 正交投影：x/y/z 同一比例尺 S（xyz 等轴比，无透视近大远小） */
+function proj(p){const q=mv(VIEW,[p[0],p[1],p[2]-FITZ]),S=Math.min(W,H)*.29*FITS;
+ return{x:W/2+q[0]*S,y:H/2-q[1]*S,z:q[2]};}
 function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
 function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}
