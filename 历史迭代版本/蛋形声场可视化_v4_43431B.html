@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>旋转蛋形声场 · 三种蛋形公式 + 白点原点校准（8 种）实现说明</title>
+<style>
+  :root{ --bg:#070b14; --ink:#e8eef7; --dim:#8b98ae; --cy:#4de3c1; --or:#ffb45c; --l:#59a6ff; --r:#ff6b7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  #wrap{position:relative;height:78vh;min-height:420px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .card{position:absolute;background:rgba(12,18,30,.82);border:1px solid rgba(120,150,190,.22);border-radius:14px;backdrop-filter:blur(10px)}
+  #ctrl{left:14px;top:14px;width:236px;padding:12px 14px;max-height:calc(100% - 28px);overflow:auto}
+  #ctrl h1{margin:0 0 2px;font-size:15px;letter-spacing:.5px}
+  #ctrl .sub{color:var(--dim);font-size:11px;margin-bottom:10px}
+  .row{margin:7px 0}
+  .row label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+  .row label b{color:var(--cy);font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:18px;margin:0;accent-color:var(--cy)}
+  select{width:100%;background:#101a2c;color:var(--cy);border:1px solid rgba(77,227,193,.4);border-radius:8px;padding:6px;font-size:11px;margin:0 0 8px}
+  .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  button{flex:1;min-width:88px;background:rgba(77,227,193,.1);border:1px solid rgba(77,227,193,.4);color:var(--cy);border-radius:8px;padding:6px;font-size:12px;cursor:pointer}
+  button:hover{background:rgba(77,227,193,.22)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin-top:8px}
+  #hud{right:14px;top:14px;width:212px;padding:11px 13px;font-size:11px;font-variant-numeric:tabular-nums}
+  #hud h2{margin:0 0 6px;font-size:12px;color:var(--or);letter-spacing:.5px}
+  #hud div{display:flex;justify-content:space-between;color:var(--dim)}
+  #hud span{color:var(--ink)}
+  #tip{left:14px;bottom:12px;padding:7px 11px;font-size:11px;color:var(--dim)}
+  article{max-width:960px;margin:0 auto;padding:8px 20px 70px}
+  article h2{font-size:17px;margin:26px 0 8px;border-left:3px solid var(--cy);padding-left:10px}
+  article h3{font-size:14px;color:var(--cy);margin:18px 0 4px}
+  article p{color:#c3cddd;margin:6px 0}
+  article code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0d1422;border:1px solid rgba(120,150,190,.2);border-radius:10px;padding:12px;overflow:auto;color:#bfe9df;font-size:12px;line-height:1.6}
+  code{background:rgba(77,227,193,.1);padding:1px 5px;border-radius:4px;color:#a7f0de}
+  .note{border-left:2px solid var(--or);padding-left:12px;color:#e5c9a8;font-size:13px}
+  .kv{color:var(--dim);font-size:12px}
+  @media(max-width:720px){
+    #wrap{height:62vh;min-height:380px}
+    #ctrl{width:180px;left:8px;top:8px;padding:9px 10px;max-height:calc(100% - 16px)}
+    #ctrl h1{font-size:13px} #hud{right:8px;top:8px;width:150px;padding:8px;font-size:10px}
+    #tip{display:none} article{padding:8px 14px 50px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div class="card" id="ctrl">
+    <h1>旋转蛋形声场 · 4 公式 · 原点校准</h1>
+    <div class="sub">拖动可转视角（初开虚线中轴竖直朝上）· 参数实时生效</div>
+    <select id="model">
+      <option value="sch">舒伯格 Die Ei-Kurve（尖端朝上）</option>
+      <option value="hype">双曲面斜切 · 黄金蛋（z0=φ, α=31.717°）</option>
+      <option value="oct">双曲面斜切 · 八度蛋（z0=5/3, α=33.690°）</option>
+      <option value="abcz">自创隐式蛋 a(x²+y²)+c z² = b^z（老师公式，κ&gt;1 封闭）</option>
+      <option value="skew">原式 · 偏斜卵形 A·sin v·(1+k·cos v)</option>
+    </select>
+    <select id="calib">
+      <option value="origin">原点校准 O：原式原点（舒伯格白点）</option>
+      <option value="egg">原点校准 O：蛋体体积质心</option>
+      <option value="shell">原点校准 O：蛋壳曲面质心</option>
+      <option value="equator">原点校准 O：最宽截面（赤道）</option>
+      <option value="sphere">原点校准 O：顶尖-赤道外接球心</option>
+      <option value="inball">原点校准 O：最大内切球心</option>
+      <option value="geom">原点校准 O：几何体质心（贴片均值）</option>
+      <option value="mid">原点校准 O：两端中点</option>
+    </select>
+    <select id="abczPre" style="display:none">
+      <option value="gold">隐式蛋预设：拟合黄金极限蛋（a=1.244, b=2.0113, c=1.0309）</option>
+      <option value="oct">隐式蛋预设：拟合八度蛋（a=1.2381, b=2.0113, c=0.9956）</option>
+      <option value="demo">隐式蛋预设：老师示例（a=1.7, b=2.76, c=2）</option>
+      <option value="open">隐式蛋预设：开放号角（a=0.9, b=2.28, c=1.2, κ&lt;1）</option>
+    </select>
+    <div id="sliders"></div>
+    <label class="chk"><input type="checkbox" id="rays" checked> 显示耳→贴片视线（近场视差）</label>
+    <label class="chk"><input type="checkbox" id="shell" checked> 显示蛋壳网格</label>
+    <div class="btns"><button id="play">⏸ 暂停旋转</button><button id="reset">↺ 复位</button></div>
+  </div>
+  <div class="card" id="hud">
+    <h2>实时听感参数</h2>
+    <div>旋转角 ψ <span id="h_psi">0°</span></div>
+    <div>角速度 <span id="h_om">18°/s</span></div>
+    <div>蛋形公式 <span id="h_model">–</span></div>
+    <div>ρmax · c/ρmax <span id="h_shape">–</span></div>
+    <div>原点 O 校准 <span id="h_calib">–</span></div>
+    <div>白点 O₀ 相对 O <span id="h_zc">–</span></div>
+    <div>最近贴片 <span id="h_near">#0</span></div>
+    <div>r_L (左耳) <span id="h_rl">–</span></div>
+    <div>r_R (右耳) <span id="h_rr">–</span></div>
+    <div>Δr = r_L−r_R <span id="h_dr">–</span></div>
+    <div>ITD ≈ Δr/c <span id="h_itd">–</span></div>
+    <div>近场 ILD <span id="h_ild">–</span></div>
+    <div>贴片平均半径 <span id="h_avg">–</span></div>
+  </div>
+  <div class="card" id="tip">青色＝蛋壳经纬（当前蛋形公式）　暖点＝贴在蛋内表面的喇叭　虚线＝中轴/旋转轴（初开竖直）　白实点＝校准后的原点 O　白空心点＝原式白点 O₀（未校准）　蓝点 L 耳　红点 R 耳</div>
+</div>
+
+<article>
+  <h2>一、把"球"改成"蛋"，改的到底是什么</h2>
+  <p>上一轮的球形声场，本质是<strong>方向 û 上的球谐展开</strong>：B-format 的 W/X/Y/Z 描述原点附近声压与三个方向梯度，声源被默认放在半径 r→∞ 的球面上（远场平面波假设）。球谐基只认方向，不认半径。</p>
+  <p>所以"蛋形声场"不是换一套球谐基，而是加一层<strong>方向 → 半径的映射</strong> r(û)：每个方向上的声源不再是同样远，而是落在蛋壳上。本文的蛋壳是<strong>旋转蛋体</strong>（绕中轴 z 回转），由一条经线剖面 ρ(v) 决定：</p>
+  <pre>u ∈ [0,2π)  方位角        v ∈ [0,π]  极角(0 = 尖端正上 z=+c)
+p(u,v) = [ ρ(v)·cos u ,  ρ(v)·sin u ,  z(v) ]
+q_j(t) = R_x(tilt) · R_z(ψ(t)) · p_j ,   ψ(t) = ω·t</pre>
+  <p>其中剖面 ρ(v) 可选<strong>三种蛋形公式</strong>（下拉框切换，详见第六节）：原式偏斜卵形、单叶双曲面斜切蛋（黄金蛋 / 八度蛋）、舒伯格 Die Ei-Kurve。
+  <p class="kv">A＝赤道半径(胖瘦)　c＝半长轴(长短)　k＝偏斜(尖钝不对称)　tilt＝中轴倾角　ω＝自转角速度。蛋绕自己的中轴转，正好对应上一轮绕 z 轴的 yaw 旋转，能无缝接到水平四音箱。</p>
+
+  <h2>二、为什么必须把耳朵挪开质心</h2>
+  <p class="note">关键结论：若听者仍在旋转中心，把球面拉成蛋面只改变"同一方向上的源有多远"，方向分布完全不变 → 耳朵几乎听不出蛋，只感到极轻微的电平/延时差异。蛋形被"听"出来，靠的是听者偏离旋转中心后的<strong>近场视差</strong>。</p>
+  <p>按你的设定，头中心在中轴上、质心附近：O′ = (0, 0, z0)，两耳沿耳轴左右分开 d：</p>
+  <pre>e_L = (−d/2, 0, z0)      e_R = (+d/2, 0, z0)
+r_{j,e}(t) = | q_j(t) − e |          û_{j,e}(t) = (q_j(t) − e) / r_{j,e}(t)
+g_{j,e}   = 1 / r_{j,e}               τ_{j,e} = r_{j,e} / 343
+ITD ≈ (r_{j,L} − r_{j,R})/343 · 1000 ms
+ILD ≈ 20·log10(r_{j,R} / r_{j,L})  dB</pre>
+  <p>贴片随蛋转到靠近某一侧耳朵时变响、变早，转过去变远变弱，形成随 ψ 周期起伏的"呼吸/擦耳感"；而赤道、钝头、尖头三处的 r(ψ) 曲线形状不同（尖头处贴片离轴近、赤道处离轴远），于是<strong>蛋的轮廓被编码进距离调制包络</strong>，而不是编码进方向。这就是球形方案里没有的那层信息。</p>
+  <p>右侧面板实时显示最近贴片的 r_L / r_R / Δr / ITD / 近场 ILD，拖 <code>耳间距 d</code>、<code>轴向偏移 z0</code>、<code>k</code> 能直接看到数值怎么变——这几个就是"蛋感"的调音旋钮。</p>
+
+  <h2>三、从音乐到声音：两条实现链路</h2>
+  <h3>路线 A：表面贴片（最贴合"喇叭贴在旋转蛋壳内侧"）</h3>
+  <pre>音乐 ──► 分频/分配 ──► N 个贴片信号 s_j(t)（贴片间加去相关）
+      ──► q_j(t)=R(ψ)·p_j，喇叭法线朝内（图中短线段）
+      ──► 对每只耳做近场渲染：
+            s_j · (1/r_{j,e}) · delay(τ_{j,e}) · [HRTF(û_{j,e}) 卷积]
+            + 可选多普勒 f→f·(1 − ṙ_{j,e}/343)
+      ──► 左右耳信号相加 ──► 耳机（或经串扰抵消送音箱）</pre>
+  <p>贴片在蛋面用 Fibonacci 球分布取点（图中暖色点），短线段表示喇叭朝质心发声。音乐可按频段或声道分给不同贴片：低频给钝头大贴片、高频给尖头小贴片，旋转时会产生"音色随空间扫过"的效果。</p>
+
+  <h3>路线 B：接回上一轮的 4 音箱十字阵</h3>
+  <pre>每个贴片按"从质心看的方向" û_j=(θ,φ) 做一阶编码（乘近场包络 1/r）：
+   W = s_j · g_j ,  X = s_j·g_j·cosθ cosφ ,  Y = s_j·g_j·sinθ cosφ ,  Z = s_j·g_j·sinφ
+四通道求和得 B(t) ──► yaw 旋转矩阵（或直接让贴片方位 θ_j+ψ）
+   X' =  X cosψ + Y sinψ ,  Y' = −X sinψ + Y cosψ
+──► 十字解码：前=(W+2X)/4  右=(W+2Y)/4  后=(W−2X)/4  左=(W−2Y)/4</pre>
+  <p class="note">必须说清的边界：4 只音箱共面，Z 通道解出来系数为 0。蛋的"上下尖头/高度轮廓"在纯四音箱上出不来，只能靠 HRTF 双耳渲染，或把 Z 做频谱整形少量混入 W 作心理声学暗示。水平环绕层（蛋的赤道带）则由四音箱完整承担。</p>
+
+  <h2>四、参数 ↔ 听感对照</h2>
+  <p><code>A / c</code> 胖瘦与长短：决定贴片平均半径，影响整体混响感与近场强度；<code>k</code> 尖钝：决定 r(ψ) 包络是否上下不对称，是"蛋味"最主要的旋钮；<code>tilt</code> 让蛋尖朝前/倾斜，使旋转时出现前后不对称的扫掠；<code>ω</code> 转速决定包络起伏频率（≈ω·N/360 的贴片掠过率），过快会从"空间感"变成"颤音"；<code>d</code> 耳间距放大 ILD/ITD；<code>z0</code> 让头离开质心，产生前后贴片距离偏置；<code>N</code> 贴片密度决定声场是"离散喇叭"还是连续蛋壳。</p>
+
+  <h2>五、落地工具与坑</h2>
+  <p>Ambisonics 侧继续用 IEM Plugin Suite / SPARTA 的 <code>rotator</code> + <code>ambiDEC</code>；贴片近场渲染用 Max/MSP、SuperCollider（VBAP / HOA 近场扩展）、或自己写 1/r + 延时 + HRTF 卷积（SOFA 文件 + ambiBIN 可直接做）。要把"蛋感"做得严谨，可进一步用<strong>近场 Ambisonics / 距离编码</strong>（球谐乘径向基，或按 r 分层的多阶解码），把 r(û) 写进编码矩阵，而不是只在后级乘增益。</p>
+  <p>坑：贴片数少 + 转速高 → 明显的梳状/颗粒感（贴片间加去相关、加 5–20 ms 随机延时）；1/r 在贴片贴耳时会爆电平，需限幅或设 r_min；四音箱甜点小、一阶在 90° 间隔定位本就偏软；若不做头部追踪，旋转是"世界锁定"，人转头时蛋会跟着房间转而不是跟着头转。</p>
+
+  <h2>六、三种蛋形公式：从「偏斜卵形」到舒伯格 Die Ei-Kurve</h2>
+  <p>原式的 <code>ρ = A·sin v·(1+k·cos v)</code> 只是把球面经线乘一个一阶偏斜因子，虽然能做出「一头钝一头尖」，但赤道附近曲率变化过于简单，<strong>并没有真正复现蛋壳的卵形曲率</strong>。本次在网页里补进两种有明确数学来源的蛋形，并保留原式作对照：</p>
+
+  <h3>① 单叶双曲面斜切蛋（闭式，黄金蛋 / 八度蛋）</h3>
+  <p>取一条单叶双曲面（绕 z 轴）<code>ρ² = 1/(z0 − z·sinα)² − (z·cosα)²</code>，用与轴成 α 的平面去切，切口曲线本身就是一条闭合卵形线（尖钝两端不对称）。把它绕长轴回转就得到光滑蛋体。令 g(z)=1/(z0−z·sinα)²−z²cos²α ≥ 0 得闭式区间，ρ 直接开方：</p>
+  <pre>ρ(z) = √[ 1/(z0 − z·sinα)² − (z·cosα)² ] ,   z·cosα·(z0 − z·sinα) ∈ [−1, 1]
+端点 z1,z2 由  −sinα·cosα·z² + z0·cosα·z ∓ 1 = 0 的小根给出 → 归一化到 z=±c
+黄金蛋  z0 = φ = 1.618033988749895 ,  α = 31.71747441146101°  （黄金比 / 黄金角）
+八度蛋  z0 = 5/3 = 1.6666666666666667 , α = 33.690067525979785°（舒伯格八度）</pre>
+  <p class="kv">源码依据：PKS 参数台 F0_GOLD_A / F0_GOLD_Z / F0_OCT_A / F0_OCT_Z；舒伯格蛋形公式曲面方程 <code>x²+y²=1/(b−z·sinα)²−(z·cosα)²</code>。</p>
+
+  <h3>② 舒伯格 Die Ei-Kurve（参数方程绕长轴回转）</h3>
+  <p>舒伯格用 3-4-5 直角三角形的比例 <code>k = 2/3, b = 5/3, m = 2/3</code> 写出蛋形经线（长轴为 y）：</p>
+  <pre>x(t) = 2·sin t / ( b + √(b² − 4k·cos t) )
+y(t) = m·[ −√(1+k²)·( −√(b²−4k) + √(b²+4k) ) / (2k) ]
+     + (1/(2√(1+k²)))·[ ((k²−1)/k)·b + ((k²+1)/k)·√(b²−4k·cos t) ] − C₂
+C₂ = ( b(k²−1) + √(b²−4k)·(k²+1) ) / (2k·√(1+k²)) ,  t ∈ [0, 2π]（取上半支 t∈[0,π]）
+→ 令 ρ(v) = 2·r(t)/L · A·c ， z(v) = c·cos v ，L 为 y 的半幅</pre>
+  <p>网页中的实现：按 t∈[0,π] 把 (x(t), y(t)) 打表 220 点（沿 t 单调，可二分反查），再绕长轴回转成光滑蛋体，<strong>不画钢架</strong>；尖端朝 +z，赤道半径 ≈0.93·A·c，长径比 c/ρmax ≈ 1.45（默认参数）。面板里 <code>舒伯格 b</code>、<code>舒伯格 k</code> 可调，默认 b=5/3、k=2/3 即原版比例。</p>
+  <p class="note">三种公式的差别：偏斜卵形赤道偏鼓、尖钝由 k 强控；双曲面斜切蛋的两端曲率由 z0、α 决定，黄金蛋（z0=φ）与八度蛋（z0=5/3）只差约 2°，但尖端更收；舒伯格蛋中段最饱满、两端收得最快。右侧 HUD 实时给出当前公式名与 ρmax / c/ρmax，可逐一切换对比蛋感（ITD/ILD 包络随之变化）。</p>
+
+  <h3>③ 为什么是「回转剖面」而不是直接拿 PKS 的舒伯格锥面</h3>
+  <p>参数台里的舒伯格锥面 <code>f0SchR(θ,z,c)</code> 含 <code>cos(cθ)·e^{cθ}</code> 的非轴对称项，只有特定参数区间内斜切才闭合；要得到<strong>光滑蛋体</strong>，把 Die Ei-Kurve 经线绕长轴回转是严格闭式、处处光滑、参数只有 (A, c, b, k) 的唯一正确做法。</p>
+
+  <h2>七、原点 O 的白点校准：8 种可选参考点</h2>
+  <p>舒伯格 Die Ei-Kurve 的原图里有一个白点标出坐标原点 <code>O</code>（在参数式 y(t) 里就是 y=0 那条横轴）。做声场旋转时，「听者/旋转中心放在蛋的哪里」直接决定蛋的哪一端离耳朵近，所以这个原点不能含糊：网页用 <code>z ← z − z<sub>sh</sub></code> 把白点 O 校准到下拉框所选参考点，投影里<strong>白实点＝校准后的原点 O</strong>，<strong>白空心点＝原式白点 O₀ 实际落点</strong>，可直观看出平移了多少。八种方式：</p>
+  <table>
+    <tr><th>选项</th><th>定义</th><th>公式</th></tr>
+    <tr><td>原式原点（白点）</td><td>Die Ei-Kurve 的 y=0；双曲面式取公式 z=0；偏斜式 z=0</td><td>sch：z<sub>sh</sub>=c·2y<sub>c</sub>/L（y<sub>c</sub> 为曲线 y 中点、L 为 y 半幅）</td></tr>
+    <tr><td>蛋体体积质心</td><td>实心蛋的质量中心</td><td>z<sub>sh</sub>=∫z·ρ²|dz| / ∫ρ²|dz|</td></tr>
+    <tr><td>蛋壳曲面质心</td><td>空心蛋壳（薄壳）中心</td><td>z<sub>sh</sub>=∫z·ρ√(ρ′²+z′²)dv / ∫ρ√(ρ′²+z′²)dv</td></tr>
+    <tr><td>最宽截面（赤道）</td><td>ρ=ρ<sub>max</sub> 的横截面圆心</td><td>z<sub>sh</sub>=z(ρ<sub>max</sub>)（黄金分割细化）</td></tr>
+    <tr><td>外接球心</td><td>过顶尖与赤道缘的球心</td><td>z<sub>sh</sub>=(c²−z<sub>e</sub>²−ρ<sub>max</sub>²)/(2(c−z<sub>e</sub>))</td></tr>
+    <tr><td>最大内切球心</td><td>蛋内最大球的球心</td><td>z<sub>sh</sub>=argmax<sub>s</sub> min<sub>t</sub> √((z(t)−s)²+ρ(t)²)</td></tr>
+    <tr><td>几何体质心</td><td>贴片顶点（或主页面布局顶点）的均值</td><td>z<sub>sh</sub>=c·mean(u<sub>z</sub>)</td></tr>
+    <tr><td>两端中点</td><td>顶尖与底端的中点（不校准，z=±c）</td><td>z<sub>sh</sub>=0</td></tr>
+  </table>
+  <p>默认参数（A=1, c=1.35）下舒伯格蛋的实测平移量（m，正值＝把蛋往下移使该点落到 O）：</p>
+  <pre>白点 O₀   −0.4500      蛋体质心  −0.0610      蛋壳质心  −0.0548
+最宽截面  −0.1289      外接球心  +0.3181      内切球心  −0.1288
+几何体质心 0（Fibonacci 贴片上下对称，均值恒为 0）      两端中点  0
+→ 白点 O₀ 位于离赤道约 0.32 m、离底端 0.75 m 处（偏钝端一侧），与原始参数图一致。</pre>
+  <p class="note">校准只做整体平移、不改蛋形；<code>z0</code> 滑块（耳轴偏移）以校准后的 O 为基准。切公式/切校准时中轴按新的包络 [z<sub>min</sub>, z<sub>max</sub>] 自动伸缩，初开与复位时虚线中轴保持竖直朝上（A65/N335）。八度蛋（z0=5/3, α=33.690°）与舒伯格蛋的平移量几乎相同（白点 −0.4500 / 蛋体质心 −0.0610 / 蛋壳 −0.0548 逐位一致；最宽截面 −0.1256 vs −0.1289，差在建表插值内）——单叶双曲面斜切八度蛋与 Die Ei-Kurve 回转蛋是同一卵形族的两条解析描述。</p>
+
+  <h2>八、第四种蛋形：老师自创隐式蛋 a(x²+y²)+c z² = b^z（封闭 / 开放两支）</h2>
+  <p>把 <code>x²+y²</code> 记作 <code>ρ²</code>，方程可解成显式剖面（<code>b&gt;1, c&gt;0, a&gt;0</code>）：</p>
+  <pre>ρ²(z) = (b^z − c z²)/a          f(z) = b^z − c z²
+f′(z) = b^z·ln b − 2c z = 0  ⇒  z* = 2/ln b（唯一极小点）
+f(z*) = e² − 4c/ln²b
+⇒ 封闭判据：  c &gt; c_crit(b) = e²(ln b)²/4      ⇔  κ ≡ c/c_crit &gt; 1</pre>
+  <p><strong>κ&gt;1</strong>：f=0 有三根 r0&lt;0&lt;r1&lt;r2，[r0, r1] 上 f&gt;0 是<strong>封闭卵形支</strong>（蛋体，r1 为尖端，r0 为钝端），z&gt;r2 之外 f 再次为正 → 向上敞开的无界号角支。<strong>κ≤1</strong>：f 只在负根 r0 右侧为正，没有封闭支，只剩「圆钝底部 + 向上喇叭张开」的<strong>开放号角</strong>（图 2 那种花瓶形态）。</p>
+  <p class="kv">关键化简：令 z=z*·u 得 f=e²(e^{2u}−κu²)，<strong>蛋形只由 κ=c/c_crit 一个参数决定</strong>；b 只定绝对尺度，a 只缩放胖瘦（ρ∝1/√a）。网页归一成「半长轴 c、赤道最大半径 ρmax」：z_out=c·(z−zm)/L，ρ_out=A·(c/L)·√(f/a)；原点白点取公式 z=0。</p>
+
+  <h3>① 与黄金极限蛋 / 八度蛋的定量对照（目标：蛋形双锥斜切_3D交互对照.html 同式）</h3>
+  <p>目标轮廓 ρ(z)=√[1/(z0−z·sinα)²−(z·cosα)²]，黄金极限蛋 α=31.717474°、z0=φ=1.618034；八度蛋 α=33.690068°、z0=5/3。按半长轴归一后对 κ 做一维最小二乘（a 解析匹配最大半宽）：</p>
+  <table>
+    <tr><th>目标</th><th>κ</th><th>b</th><th>c</th><th>a</th><th>ρmax/c 目标=拟合</th><th>残差 RMS / 最大（占半长）</th><th>端点曲率比 尖/钝</th></tr>
+    <tr><td>黄金极限蛋</td><td>1.1429</td><td>2.011331</td><td>1.030928</td><td>1.24404</td><td>0.71675</td><td>0.36% / 0.63%</td><td>1.529（目标 1.574）</td></tr>
+    <tr><td>八度蛋</td><td>1.1037</td><td>2.011331</td><td>0.995602</td><td>1.23811</td><td>0.68893</td><td>0.44% / 0.80%</td><td>—（目标 1.750）</td></tr>
+    <tr><td>老师示例</td><td>1.0504</td><td>2.76</td><td>2</td><td>1.7</td><td>0.79312</td><td>对黄金蛋 RMS 1.85%</td><td>贴近临界 κ→1，上端更尖</td></tr>
+    <tr><td>开放示例</td><td>0.9563≤1</td><td>2.28</td><td>1.2</td><td>0.9</td><td>—</td><td colspan="2">无封闭支 → 开放号角（底 r0=−0.688、颈 z*=2/ln b=2.427、向上喇叭）</td></tr>
+  </table>
+  <p>公式下拉下方有「隐式蛋预设」：拟合黄金蛋 / 拟合八度蛋 / 老师示例 / 开放号角。κ→1⁺ 时 f′(r1)→0，端点曲率 2a/|f′|→∞，上端越来越尖；κ 越大越接近对称卵形。黄金拟合残差 0.36% 半长（≈0.50% 半宽），比同页 Preston 四参数（0.116% 半宽）粗约 4 倍，但本式只有一个形状参数 κ。老师示例 κ=1.0504 更接近临界 → 尖端更锐，且 ρmax/c=0.793 更胖（黄金 0.717），正对应图 1 蓝蛋「上尖下圆」。</p>
+
+  <h3>② 开放号角（κ≤1）能否当声场？——能，但它是「号角/喉管声场」不是蛋</h3>
+  <p>本页与主页面在 κ≤1 时自动进入开放模式：v∈[0,π] 改为 z 的线性参数（v=π 底、v=0 为截断口沿，<code>开放顶切 z_top</code> 截断），壳网格、贴片、近场视差、ITD/ILD 照常工作，单文件即可演示。三条硬差别：</p>
+  <p>① <strong>方向→半径映射失效</strong>：号角不是星形域，同一仰角射线可穿颈口与喇叭两次（多值）⇒ 主页面 r(û) 拉伸 / NFC-HOA 距离编码不能直接套，只能用逐贴片对双耳做 (1/r)·delay·HRTF 的直接渲染（本页路线 A）或按 z 分层当波导做模态叠加。<br>
+  ② <strong>无界</strong>：必须截断（z_top），口沿绕射/反射须处理（口沿贴片增益淡出），否则 1/r 与延迟随 z 发散。<br>
+  ③ <strong>无封闭腔</strong>：少了蛋体的腔内呼吸，旋转时听到的是号筒口径扫过耳朵的明暗，而不是蛋廓的呼吸。URL 里第二式 <code>aρ²+cz²=b^{tan z}</code>：tan 在 π/2+kπ 发散且以 π 为周期，曲面裂成无限多个叠放开口号角，不能合成单一蛋体，不建议当蛋壳（要用只能取单支截断）。</p>
+</article>
+
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const GOLD_Z0=1.618033988749895, GOLD_A=31.71747441146101, OCT_Z0=5/3, OCT_A=33.690067525979787;
+const P={model:'sch',calib:'origin',A:1.00,c:1.35,k:0.28,hypZ0:GOLD_Z0,hypA:GOLD_A,schB:5/3,schK:2/3,
+  pA:1.24404,pB:2.011331,pC:1.030928,pZtop:3.4,
+  tilt:0,omega:18,d:0.18,z0:0.05,N:28};
+const DEF=JSON.parse(JSON.stringify(P));
+let psi=0, playing=true, viewRx=-Math.PI/2, viewRy=0, drag=null, W=0,H=0,DPR=1; // 初开中轴竖直（A65/N335）
+
+// [id, 标签, min, max, step, 所属公式组('' = 全部可见)]
+const SL=[['A','赤道半径 A (m)',.5,1.6,.01,''],['c','半长轴 c (m)',.6,2.2,.01,''],
+ ['k','偏斜 k (尖钝)',-.6,.6,.01,'skew'],
+ ['hypZ0','双曲面 z0',1.0,2.5,.001,'hype'],['hypA','斜切角 α (°)',10,60,.05,'hype'],
+ ['schB','舒伯格 b',1.2,2.4,.01,'sch'],['schK','舒伯格 k',.2,1.0,.01,'sch'],
+ ['pA','隐式 a（胖瘦 1/√a）',.2,4,.0001,'abcz'],['pB','隐式 b（&gt;1，定尺度）',1.1,5,.0001,'abcz'],
+ ['pC','隐式 c（κ=c/c_crit，&gt;1 封闭）',.05,6,.0001,'abcz'],['pZtop','开放顶切 z_top（κ≤1 时）',.5,8,.01,'abcz'],
+ ['tilt','中轴倾角 (°)',-45,45,1,''],['omega','转速 ω (°/s)',-90,90,1,''],
+ ['d','耳间距 d (m)',.02,.6,.01,''],['z0','轴向偏移 z0 (m)',-.8,.8,.01,''],['N','贴片数 N',8,64,1,'']];
+const DEC={hypZ0:4,hypA:2,schB:2,schK:2,pA:4,pB:4,pC:4,pZtop:2};
+const fmt=(id,st)=>DEC[id]!=null?(+P[id]).toFixed(DEC[id]):(st===1?P[id]:(+P[id]).toFixed(2));
+const box=document.getElementById('sliders'), rows=[];
+SL.forEach(([id,label,mi,ma,st,grp])=>{
+  const d=document.createElement('div'); d.className='row'; d.dataset.m=grp||'';
+  d.innerHTML=`<label>${label}<b id="v_${id}"></b></label><input type="range" id="s_${id}" min="${mi}" max="${ma}" step="${st}" value="${P[id]}">`;
+  box.appendChild(d); rows.push(d);
+  const el=d.querySelector('input'), out=d.querySelector('b');
+  const show=()=>out.textContent=fmt(id,st);
+  show();
+  el.addEventListener('input',()=>{P[id]=+el.value;show();});
+});
+const modelSel=document.getElementById('model'); modelSel.value=P.model;
+const grpOf=m=>m==='oct'?'hype':m;
+const abczPre=document.getElementById('abczPre');
+function syncRows(){const g=grpOf(P.model);rows.forEach(d=>{d.style.display=(!d.dataset.m||d.dataset.m===g)?'':'none';});
+  abczPre.style.display=(P.model==='abcz')?'':'none';}
+function syncInputs(){SL.forEach(([id,,,st])=>{document.getElementById('s_'+id).value=P[id];
+  document.getElementById('v_'+id).textContent=fmt(id,st);});syncRows();}
+modelSel.onchange=()=>{P.model=modelSel.value;
+  if(P.model==='hype'){P.hypZ0=GOLD_Z0;P.hypA=GOLD_A;}
+  if(P.model==='oct'){P.hypZ0=OCT_Z0;P.hypA=OCT_A;}
+  syncInputs();};
+const calibSel=document.getElementById('calib'); calibSel.value=P.calib;
+calibSel.onchange=()=>{P.calib=calibSel.value;};
+const ABP={gold:[1.24404,2.011331,1.030928,3.4],oct:[1.238114,2.011331,0.995602,3.4],demo:[1.7,2.76,2.0,3.4],open:[0.9,2.28,1.2,3.4]};
+abczPre.onchange=()=>{const q=ABP[abczPre.value];P.pA=q[0];P.pB=q[1];P.pC=q[2];P.pZtop=q[3];syncInputs();};
+syncRows();
+const FORMULA={sch:'舒伯格 Die Ei-Kurve',hype:'双曲面斜切·黄金蛋',oct:'双曲面斜切·八度蛋',abcz:'自创隐式蛋 aρ²+cz²=b^z',skew:'偏斜卵形'};
+const CALNAME={origin:'原式原点(白点)',egg:'蛋体质心',shell:'蛋壳质心',equator:'最宽截面',sphere:'外接球心',inball:'内切球心',geom:'几何体质心',mid:'两端中点'};
+const rays=document.getElementById('rays'), shell=document.getElementById('shell');
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'⏸ 暂停旋转':'▶ 继续旋转';};
+document.getElementById('reset').onclick=()=>{
+  Object.assign(P,DEF);psi=0;viewRx=-Math.PI/2;viewRy=0;modelSel.value=P.model;calibSel.value=P.calib;abczPre.selectedIndex=0;syncInputs();
+};
+
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);
+  const r=cv.getBoundingClientRect(); W=r.width;H=r.height;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize',resize);resize();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;viewRy+=(e.clientX-drag.x)*.006;viewRx+=(e.clientY-drag.y)*.006;
+  viewRx=Math.max(-Math.PI/2,Math.min(Math.PI/2,viewRx));drag={x:e.clientX,y:e.clientY};});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,-s,0],[s,c,0],[0,0,1]];};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return [[1,0,0],[0,c,-s],[0,s,c]];};
+const Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,0,s],[0,1,0],[-s,0,c]];};
+function mm(A,B){const o=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++){let v=0;for(let k=0;k<3;k++)v+=A[i][k]*B[k][j];o[i][j]=v;}return o;}
+function mv(M,p){return [M[0][0]*p[0]+M[0][1]*p[1]+M[0][2]*p[2],M[1][0]*p[0]+M[1][1]*p[1]+M[1][2]*p[2],M[2][0]*p[0]+M[2][1]*p[1]+M[2][2]*p[2]];}
+const norm=p=>{const l=Math.hypot(...p)||1;return p.map(x=>x/l);};
+
+/* ===== 蛋形公式族（3 种），返回剖面函数 v↦{rho,z} =====
+   1) skew : 偏斜卵形面  ρ=A·sin v·(1+k·cos v), z=c·cos v   （原式）
+   2) hype : 单叶双曲面 1/Y 斜切蛋（闭式） ρ(z)=√[1/(z0−z·sinα)²−(z·cosα)²]
+              黄金蛋 z0=φ=1.618…, α=31.7175°；舒伯格八度蛋 z0=5/3, α=0.588 rad=33.690°
+   3) sch  : 舒伯格 Die Ei-Kurve 参数方程（k=2/3,b=5/3,m=2/3）绕长轴旋转（尖端朝 +z）
+              x(t)=2 sin t/(b+√(b²−4k cos t))，y(t)=m·term1+term2
+   4) abcz : 老师自创隐式蛋 a(x²+y²)+c z² = b^z   ρ²(z)=(b^z − c z²)/a
+              κ=c/c_crit(b)，c_crit=e²(ln b)²/4；κ>1 封闭蛋=[r0,r1]（r1 尖端朝 +z），κ≤1 开放号角截断到 z_top
+   v∈[0,π] 为极角（v=0 为尖端 z=+c）；输出 {rho,z}，单位米，半长轴=c。
+   ★ 原点对齐 calib（把白点 O=(0,0,0) 校准到哪个参考点，统一做 z←z−zsh）：
+     'origin' 原式坐标原点（白点）：sch 取 Die Ei-Kurve 的 y=0；hype 取公式 z=0；skew z=0
+     'egg'    蛋体体积质心  zsh=∫z·ρ²|dz| / ∫ρ²|dz|
+     'shell'  蛋壳薄壳质心  zsh=∫z·ρ·√(ρ'²+z'²)dv / ∫ρ·√(ρ'²+z'²)dv
+     'equator' 最宽截面（赤道） zsh=z(ρ=ρmax)
+     'sphere' 球心（顶尖+赤道缘外接球） zsh=(c²−z_e²−ρmax²)/(2(c−z_e))
+     'inball' 最大内切球心  zsh=argmax_s min_t √((z(t)−s)²+ρ(t)²)
+     'geom'   几何体质心    zsh=c·mean(u_z)，u_z 为顶点/贴片方向 z 分量（dirsUz）
+     'mid'    两端中点      zsh=0（原始 z=c·cos v，顶尖/底端关于 0 对称）
+   f.zc 存本次平移量；f.native 存'origin'模式对应的平移量；f.zmin/zmax 为平移后包络。 */
+function eggMakeProfile(model,o,c,calib,dirsUz){
+  var raw=function(){return {rho:0,z:0};};
+  var A=(o.A==null?1:o.A);
+  var nat=0; // 'origin' 模式下白点 O 在原始 z 坐标系中的位置 z_raw(O)
+  var openFlag=false, kappaAB=0, ccritAB=0; // abcz 专用：是否开放号角、κ=c/c_crit、c_crit
+  if(model==='skew'){
+    raw=function(v){var rho=A*Math.sin(v)*(1+o.k*Math.cos(v));return {rho:rho,z:o.c*Math.cos(v)};};
+    nat=0;
+  }else if(model==='hype'){
+    var z0=o.hypZ0,a=o.hypA*Math.PI/180,sa=Math.sin(a),ca=Math.cos(a);
+    /* 蛋身 = 含 z=0 的闭合支：g(z)≥0 ⟺ z·ca·(z0−z·sa)∈[−1,1]
+       f(z)=−sa·ca z² + z0·ca z（开口向下）⇒ 区间下界小根为 f=−1，上界小根为 f=+1 */
+    var qa=sa*ca, qc=z0*ca, dp=qc*qc+4*qa, dm=qc*qc-4*qa;
+    if(qa>=1e-9&&dm>0){
+      var z1=(qc-Math.sqrt(dp))/(2*qa), z2=(qc-Math.sqrt(dm))/(2*qa);
+      var zc0=(z1+z2)/2,L=(z2-z1)/2;
+      nat=-o.c*zc0/L; // 公式 z=0 → cos v = −zc0/L → z_raw = −c·zc0/L
+      raw=function(v){var z=zc0+L*Math.cos(v),g=1/((z0-z*sa)*(z0-z*sa))-z*z*ca*ca;
+        return {rho:A*o.c*Math.sqrt(Math.max(0,g))/L, z:o.c*Math.cos(v)};};
+    }
+  }else if(model==='sch'){
+    var k=o.schK,b=o.schB,m2=0.6666666666666666;
+    var sq1=Math.sqrt(1+k*k), sq2=Math.sqrt(Math.max(1e-12,b*b-4*k)), sq3=Math.sqrt(b*b+4*k);
+    var term1=-sq1*(-sq2+sq3)/(2*k);
+    var C2=(b*(k*k-1)+sq2*(k*k+1))/(2*k*sq1);
+    var yv=function(t){var w=Math.sqrt(b*b-4*k*Math.cos(t));return m2*term1+(1/(2*sq1))*(((k*k-1)/k)*b+((k*k+1)/k)*w)-C2;};
+    var xv=function(t){return 2*Math.sin(t)/(b+Math.sqrt(b*b-4*k*Math.cos(t)));};
+    var NB=220,ys=[],rs=[],y0=yv(0),y1=yv(Math.PI);
+    for(var i=0;i<NB;i++){var t=Math.PI*i/(NB-1);ys.push(yv(t));rs.push(xv(t));}
+    var Ls=Math.abs(y1-y0),yc=(y0+y1)/2,dir=(y1>y0)?1:-1;
+    /* 原始映射：z_raw=c·cos v ↔ y=yc−dir·cos v·Ls/2（v=0 尖端 ↔ y=y0）
+       Die Ei-Kurve 坐标原点 y=0 ⇒ cos v = dir·yc/(Ls/2) ⇒ z_raw = c·dir·2yc/Ls */
+    nat=o.c*dir*2*yc/Ls;
+    raw=function(v){ // 翻转后 v=0 -> 尖端在 z=+c
+      var zt=yc-dir*Math.cos(v)*Ls/2;
+      var lo=0,hi=NB-1;
+      while(hi-lo>1){var mid=(lo+hi)>>1; if(dir*(ys[mid]-zt)<0) lo=mid; else hi=mid;}
+      var d=ys[hi]-ys[lo],w=Math.abs(d)<1e-12?0:(zt-ys[lo])/d;
+      w=Math.max(0,Math.min(1,w));
+      var r=rs[lo]+(rs[hi]-rs[lo])*w;
+      return {rho:A*o.c*2*r/Ls, z:o.c*Math.cos(v)};
+    };
+  }else if(model==='abcz'){
+    /* 老师自创隐式蛋 a(x²+y²)+c z²=b^z ⇒ ρ²(z)=(b^z−c z²)/a
+       f(z)=b^z−c z²，z*=2/ln b；c_crit=e²(ln b)²/4 为切触临界（f 与 0 相切）
+       κ=c/c_crit>1：f 有三根 r0<0<r1<r2 → 封闭蛋体=[r0,r1]，r1=尖端；z>r2 是无界号角支
+       κ≤1：无封闭支 → 开放号角（顶部截到 z_top=r0..z_top，v=0 为开口上缘） */
+    var ea=(o.pA==null?1:o.pA), eb=Math.max(1.0001,o.pB==null?2.011331:o.pB), ec=(o.pC==null?1.030928:o.pC);
+    var elb=Math.log(eb), zst=2/elb, ccrit=Math.exp(2)*elb*elb/4;
+    var fzc=function(z){return Math.pow(eb,z)-ec*z*z;};
+    var bis=function(lo0,hi0){var lo=lo0,hi=hi0,md=0;for(var it=0;it<90;it++){md=(lo+hi)/2;if((fzc(lo)<=0)===(fzc(md)<=0))lo=md;else hi=md;}return (lo+hi)/2;};
+    var zlow=-1,gc=0;while(fzc(zlow)>0&&gc<90){zlow*=2;gc++;}
+    var r0=bis(zlow,0);
+    ccritAB=ccrit; kappaAB=ec/ccrit;
+    if(ec>ccrit*(1+1e-9)){
+      var r1=bis(0,zst);
+      var hi2=zst*1.02,g2=0;while(fzc(hi2)<0&&g2<90){hi2=hi2*1.4+0.5;g2++;}
+      var Lc=(r1-r0)/2, zm=(r1+r0)/2;
+      nat=-o.c*zm/Lc; // 公式坐标 z=0 处的 z_raw
+      raw=function(v){var zg=zm+Lc*Math.cos(v);
+        return {rho:A*o.c*Math.sqrt(Math.max(0,fzc(zg))/ea)/Lc, z:o.c*Math.cos(v)};};
+    }else{
+      openFlag=true;
+      var zTp=(o.pZtop==null?3.2:o.pZtop); if(zTp<r0+0.2) zTp=r0+0.2;
+      var Lh=(zTp-r0)/2, zmh=(r0+zTp)/2;
+      nat=-o.c*zmh/Lh;
+      raw=function(v){var zg=zmh+Lh*Math.cos(v);
+        return {rho:A*o.c*Math.sqrt(Math.max(0,fzc(zg))/ea)/Lh, z:o.c*Math.cos(v)};};
+    }
+  }
+  // ==== 白点 O 原点校准：按 calib 选参考点，z ← z − zsh ====
+  // 注意：下列变量名不得与 raw() 闭包内的名字（rs/sa/L/w/z0…）重复，否则 var 提升会覆盖闭包变量
+  calib=calib||'egg';
+  var NC=480,SZ=[],SR=[],jj,vv,qq;
+  for(jj=0;jj<=NC;jj++){vv=Math.PI*jj/NC;qq=raw(vv);SZ.push(qq.z);SR.push(qq.rho);}
+  // 黄金分割细化 ρ(v) 极大点（表格打点误差 → 亚像素）
+  var refEq=function(jm){
+    var va=Math.PI*Math.max(0,jm-1)/NC,vb=Math.PI*Math.min(NC,jm+1)/NC;
+    var gr=(Math.sqrt(5)-1)/2,g1=vb-gr*(vb-va),g2=va+gr*(vb-va),r1=raw(g1).rho,r2=raw(g2).rho,gm;
+    for(var gi=0;gi<52;gi++){
+      if(r1<r2){va=g1;g1=g2;r1=r2;g2=va+gr*(vb-va);r2=raw(g2).rho;}
+      else{vb=g2;g2=g1;r2=r1;g1=vb-gr*(vb-va);r1=raw(g1).rho;}
+    }
+    gm=(va+vb)/2;var qm=raw(gm);return {rho:qm.rho,z:qm.z,v:gm};
+  };
+  var jmR=0;for(jj=1;jj<=NC;jj++)if(SR[jj]>SR[jmR])jmR=jj;
+  var zsh=0;
+  if(calib==='origin'){
+    zsh=nat;
+  }else if(calib==='egg'){            // 体积质心 ∫zρ²dz/∫ρ²dz
+    var wsum=0,wzsum=0;
+    for(jj=0;jj<=NC;jj++){var wj=SR[jj]*SR[jj]*Math.sin(Math.PI*jj/NC);wsum+=wj;wzsum+=SZ[jj]*wj;}
+    zsh=wsum>1e-12?wzsum/wsum:0;
+  }else if(calib==='shell'){          // 薄壳表面质心 dA∝ρ√(ρ'²+z'²)dv
+    var asum=0,azsum=0,dvj=Math.PI/NC;
+    for(jj=0;jj<=NC;jj++){
+      var j0=Math.max(0,jj-1),j1=Math.min(NC,jj+1),ddj=(j1-j0)*dvj;
+      var drj=(SR[j1]-SR[j0])/ddj,dzj=(SZ[j1]-SZ[j0])/ddj;
+      var waj=SR[jj]*Math.sqrt(drj*drj+dzj*dzj);asum+=waj;azsum+=SZ[jj]*waj;
+    }
+    zsh=asum>1e-9?azsum/asum:0;
+  }else if(calib==='equator'){        // 最宽截面 ρ=ρmax 处（细化）
+    zsh=refEq(jmR).z;
+  }else if(calib==='sphere'){         // 顶尖—赤道缘外接球球心：zs=(c²−z_e²−ρmax²)/(2(c−z_e))
+    var ztp=SZ[0],eqr=refEq(jmR),be=eqr.rho,z_e=eqr.z;
+    var den2=2*(ztp-z_e);
+    zsh=Math.abs(den2)>1e-9?(ztp*ztp-z_e*z_e-be*be)/den2:0;
+  }else if(calib==='inball'){         // 最大内切球心：max over s of min_t dist((0,s),(ρ(t),z(t)))
+    var zA=SZ[NC],zB=SZ[0];
+    var rad=function(s){var mn=1e18;for(jj=0;jj<=NC;jj+=2){var dx=SR[jj],dy=SZ[jj]-s;var dd=dx*dx+dy*dy;if(dd<mn)mn=dd;}return Math.sqrt(mn);};
+    var phi=(Math.sqrt(5)-1)/2;
+    var s1=zB-phi*(zB-zA),s2=zA+phi*(zB-zA),f1=rad(s1),f2=rad(s2);
+    for(var it=0;it<48;it++){
+      if(f1<f2){zA=s1;s1=s2;f1=f2;s2=zA+phi*(zB-zA);f2=rad(s2);}
+      else{zB=s2;s2=s1;f2=f1;s1=zB-phi*(zB-zA);f1=rad(s1);}
+    }
+    zsh=(f1>f2)?s1:s2;
+  }else if(calib==='geom'&&dirsUz&&dirsUz.length){ // 几何体质心：原始 z=c·u_z
+    var smj=0;for(jj=0;jj<dirsUz.length;jj++)smj+=dirsUz[jj];
+    zsh=o.c*smj/dirsUz.length;
+  }
+  var zlo=SZ[NC]-zsh,zhi=SZ[0]-zsh;
+  var f=function(v){var q=raw(v);return {rho:q.rho,z:q.z-zsh};};
+  f.zc=zsh; f.native=nat; f.calib=calib; f.zmin=zlo; f.zmax=zhi;
+  f.open=openFlag; f.kappa=kappaAB; f.ccrit=ccritAB;
+  return f;
+}
+let profKey='',PROF=null;
+function geomDirsZ(){ // 几何体质心校准用：Fibonacci 贴片方向的 z 分量（u_z = cos v）
+  const a=[],N=P.N|0;for(let j=0;j<N;j++)a.push(1-2*(j+.5)/N);return a;
+}
+function getProf(){
+  const m=grpOf(P.model);
+  const k=[m,P.calib,P.A,P.c,P.k,P.hypZ0,P.hypA,P.schB,P.schK,P.pA,P.pB,P.pC,P.pZtop,P.N].join('|');
+  if(k!==profKey){profKey=k;PROF=eggMakeProfile(m,P,P.c,P.calib,P.calib==='geom'?geomDirsZ():null);
+    let mx=0;for(let i=0;i<=240;i++){const q=PROF(Math.PI*i/240);if(q.rho>mx)mx=q.rho;}PROF.rmax=mx;}
+  return PROF;
+}
+function egg(u,v){const pr=getProf()(v);
+  return [pr.rho*Math.cos(u),pr.rho*Math.sin(u),pr.z];}
+let ROT,VIEW;
+function updateMat(){ROT=mm(Rx(P.tilt*Math.PI/180),Rz(psi));VIEW=mm(Rx(viewRx),Ry(viewRy));}
+function world(p){return mv(ROT,p);}
+let FITZ=0,FITS=1; // 自动取景：相机对准蛋体 z 包络中点，按最大半尺寸缩放（校准后蛋偏心也不裁切）
+function proj(p){
+  const q=mv(VIEW,[p[0],p[1],p[2]-FITZ]), f=8, s=f/(f-q[2]);
+  const S=Math.min(W,H)*.31*FITS;
+  return {x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2],s:s};
+}
+function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
+function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}
+  ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();ctx.restore();}
+function txt(p,s,col,size){ctx.save();ctx.fillStyle=col;ctx.font=`${size||11}px -apple-system,sans-serif`;ctx.fillText(s,p.x+8,p.y-6);ctx.restore();}
+
+const GOLD=2.399963229728653;
+function patches(){
+  const a=[];const N=P.N|0;
+  for(let j=0;j<N;j++){
+    const v=Math.acos(1-2*(j+.5)/N),u=j*GOLD;
+    a.push({j,u,v,q:world(egg(u,v))});
+  }
+  return a;
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(playing){psi+=P.omega*Math.PI/180*dt;psi%=Math.PI*2;}
+  updateMat();
+  {const pr0=getProf();FITZ=(pr0.zmax+pr0.zmin)/2;
+   FITS=1.35/Math.max(.2,Math.max((pr0.zmax-pr0.zmin)/2,pr0.rmax));}
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,'#101a2c');g.addColorStop(1,'#070b14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  // 蛋壳网格
+  if(shell.checked){
+    const NU=28,NV=18;
+    for(let iv=0;iv<=NV;iv++){
+      const v=iv/NV*Math.PI;
+      for(let iu=0;iu<NU;iu++){
+        const a=proj(world(egg(iu/NU*2*Math.PI,v))),b=proj(world(egg((iu+1)/NU*2*Math.PI,v)));
+        const al=.06+.32*(a.z+2.2)/4.4;line(a,b,`rgba(77,227,193,${al.toFixed(3)})`,a.z>0?.9:.7);
+      }
+    }
+    for(let iu=0;iu<NU;iu++){
+      const u=iu/NU*2*Math.PI;
+      for(let iv=0;iv<NV;iv++){
+        const a=proj(world(egg(u,iv/NV*Math.PI))),b=proj(world(egg(u,(iv+1)/NV*Math.PI)));
+        const al=.05+.22*(a.z+2.2)/4.4;line(a,b,`rgba(77,227,193,${al.toFixed(3)})`,.7);
+      }
+    }
+  }
+  // 中轴 / 原点 O / 原式白点 O₀ / 耳轴（中轴按校准后的蛋体包络 ±8% 自动伸缩）
+  {const pr=getProf(),sp=pr.zmax-pr.zmin;
+   const az0=pr.zmin-0.08*sp,az1=pr.zmax+0.08*sp;
+   const ax0=proj(world([0,0,az0])),ax1=proj(world([0,0,az1]));
+   line(ax0,ax1,'rgba(150,165,195,.55)',1.2,[5,5]);
+   const O=proj(world([0,0,0]));dot(O,3.4,'#ffffff',8);txt(O,'原点 O','#e8eef7',10);
+   const zn=pr.native-pr.zc; // 白点 O₀（原式原点）在校准后的坐标
+   if(Math.abs(zn)>1e-4){const O0=proj(world([0,0,zn]));
+     ctx.save();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(O0.x,O0.y,4.2,0,7);ctx.stroke();ctx.restore();
+     txt(O0,'白点 O₀','rgba(232,238,247,.75)',10);}
+  }
+  const eL=[-P.d/2,0,P.z0],eR=[P.d/2,0,P.z0];
+  const wL=world(eL),wR=world(eR),sL=proj(wL),sR=proj(wR);
+  line(sL,sR,'rgba(232,238,247,.45)',1.4);
+  dot(sL,6,'#59a6ff',12);dot(sR,6,'#ff6b7a',12);
+  txt(sL,'L 耳','#59a6ff',11);txt(sR,'R 耳','#ff6b7a',11);
+
+  // 贴片
+  const ps=patches(),t=now/1000;
+  const arr=ps.map(o=>{const q=o.q;
+    const rL=Math.hypot(q[0]-wL[0],q[1]-wL[1],q[2]-wL[2]);
+    const rR=Math.hypot(q[0]-wR[0],q[1]-wR[1],q[2]-wR[2]);
+    const act=.35+.65*Math.abs(Math.sin(1.6*t+o.j*1.37));
+    return {...o,p:proj(q),rL,rR,act,depth:proj(q).z};
+  }).sort((a,b)=>a.depth-b.depth);
+  arr.forEach(o=>{
+    // 喇叭朝内的法线短线
+    const inn=norm(o.q).map(x=>-x*.13);
+    const tip=[o.q[0]+inn[0],o.q[1]+inn[1],o.q[2]+inn[2]];
+    line(o.p,proj(tip),`rgba(255,180,92,${(.25+.5*o.act).toFixed(2)})`,1.6);
+    const hue=22+o.j/P.N*38;
+    dot(o.p,2.2+3.2*o.act,`hsla(${hue},95%,${55+18*o.act}%,${.35+.6*o.act})`,6+10*o.act);
+  });
+  // 视线：离左耳最近的 3 个贴片
+  const near=[...arr].sort((a,b)=>a.rL-b.rL).slice(0,3);
+  if(rays.checked)near.forEach(o=>{
+    line(sL,o.p,'rgba(89,166,255,.45)',1,[3,4]);
+    line(sR,o.p,'rgba(255,107,122,.45)',1,[3,4]);
+  });
+  // 读数
+  const n0=near[0], avg=arr.reduce((s,o)=>s+Math.hypot(...o.q),0)/arr.length;
+  document.getElementById('h_psi').textContent=(psi*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('h_om').textContent=P.omega+'°/s';
+  if(n0){
+    document.getElementById('h_near').textContent='#'+n0.j;
+    document.getElementById('h_rl').textContent=n0.rL.toFixed(3)+' m';
+    document.getElementById('h_rr').textContent=n0.rR.toFixed(3)+' m';
+    const dr=n0.rL-n0.rR;
+    document.getElementById('h_dr').textContent=(dr>=0?'+':'')+dr.toFixed(4)+' m';
+    document.getElementById('h_itd').textContent=(dr/343*1000).toFixed(3)+' ms';
+    document.getElementById('h_ild').textContent=(20*Math.log10(n0.rR/n0.rL||1)).toFixed(2)+' dB';
+  }
+  document.getElementById('h_avg').textContent=avg.toFixed(3)+' m';
+  {const pr=getProf();
+   document.getElementById('h_model').textContent=FORMULA[P.model];
+   document.getElementById('h_shape').textContent=pr.rmax.toFixed(3)+' m · '+(P.c/Math.max(1e-6,pr.rmax)).toFixed(2)
+     +(P.model==='abcz'?(' · κ='+pr.kappa.toFixed(3)+(pr.open?' 开放号角':' 封闭蛋')):'');
+   document.getElementById('h_calib').textContent=CALNAME[P.calib];
+   document.getElementById('h_zc').textContent=(pr.zc>=0?'+':'')+pr.zc.toFixed(3)+' m';}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

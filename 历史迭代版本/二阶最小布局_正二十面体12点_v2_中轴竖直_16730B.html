@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>二阶 HOA 最小完整布局 · 正二十面体 12 点</title>
+<style>
+  :root{ --bg:#070b14; --ink:#e8eef7; --dim:#8b98ae; --cy:#4de3c1; --or:#ffb45c; --l:#59a6ff; --r:#ff6b7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  #wrap{position:relative;height:76vh;min-height:420px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .card{position:absolute;background:rgba(12,18,30,.84);border:1px solid rgba(120,150,190,.22);border-radius:14px;backdrop-filter:blur(10px)}
+  #ctrl{left:14px;top:14px;width:232px;padding:12px 14px;max-height:calc(100% - 28px);overflow:auto}
+  #ctrl h1{margin:0 0 2px;font-size:15px;letter-spacing:.4px}
+  #ctrl .sub{color:var(--dim);font-size:11px;margin-bottom:10px}
+  .row{margin:6px 0}
+  .row label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+  .row label b{color:var(--cy);font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:18px;margin:0;accent-color:var(--cy)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin-top:7px}
+  .btns{display:flex;gap:8px;margin-top:10px}
+  button{flex:1;background:rgba(77,227,193,.1);border:1px solid rgba(77,227,193,.4);color:var(--cy);border-radius:8px;padding:6px;font-size:12px;cursor:pointer}
+  button:hover{background:rgba(77,227,193,.22)}
+  #hud{right:14px;top:14px;width:216px;padding:11px 13px;font-size:11px;font-variant-numeric:tabular-nums}
+  #hud h2{margin:0 0 6px;font-size:12px;color:var(--or);letter-spacing:.4px}
+  #hud div{display:flex;justify-content:space-between;color:var(--dim)}
+  #hud span{color:var(--ink)}
+  #tip{left:14px;bottom:12px;padding:7px 11px;font-size:11px;color:var(--dim)}
+  article{max-width:960px;margin:0 auto;padding:8px 20px 70px}
+  article h2{font-size:17px;margin:26px 0 8px;border-left:3px solid var(--cy);padding-left:10px}
+  article p{color:#c3cddd;margin:6px 0}
+  article code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0d1422;border:1px solid rgba(120,150,190,.2);border-radius:10px;padding:12px;overflow:auto;color:#bfe9df;font-size:12px;line-height:1.6}
+  code{background:rgba(77,227,193,.1);padding:1px 5px;border-radius:4px;color:#a7f0de}
+  .note{border-left:2px solid var(--or);padding-left:12px;color:#e5c9a8;font-size:13px}
+  table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0;color:#c3cddd}
+  th,td{border:1px solid rgba(120,150,190,.2);padding:6px 9px;text-align:left}
+  th{background:#101a2c;color:var(--cy);font-weight:600}
+  @media(max-width:720px){
+    #wrap{height:62vh;min-height:380px}
+    #ctrl{width:176px;left:8px;top:8px;padding:9px 10px;max-height:calc(100% - 16px)}
+    #ctrl h1{font-size:13px} #hud{right:8px;top:8px;width:152px;padding:8px;font-size:10px}
+    #tip{display:none} article{padding:8px 14px 50px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div class="card" id="ctrl">
+    <h1>最小完整布局：12 只</h1>
+    <div class="sub">拖动转视角 · 正二十面体 = degree-4 t-design</div>
+    <div id="sliders"></div>
+    <label class="chk"><input type="checkbox" id="eggmode"> 把 12 点拉伸到蛋面（物理蛋壳）</label>
+    <label class="chk"><input type="checkbox" id="quad"> 用颜色显示 l=2 四极项</label>
+    <label class="chk"><input type="checkbox" id="mesh" checked> 显示球面网格</label>
+    <div class="btns"><button id="play">⏸ 暂停旋转</button><button id="reset">↺ 复位</button></div>
+  </div>
+  <div class="card" id="hud">
+    <h2>二阶 HOA 配置</h2>
+    <div>阶数 N <span>2</span></div>
+    <div>通道 (N+1)² <span>9</span></div>
+    <div>要求 t ≥ 2N <span>4-design</span></div>
+    <div>最小等权 4-design <span>12 点</span></div>
+    <div>本布局 <span>正二十面体 / 5-design</span></div>
+    <div>解码 <span>SAD / AllRAD</span></div>
+    <div>旋转 <span>1 ⊕ R₃ ⊕ D²₅</span></div>
+    <div>阵列半径 R <span id="h_R">1.20 m</span></div>
+    <div>旋转角 ψ <span id="h_psi">0°</span></div>
+    <div>贴片半径范围 <span id="h_rng">–</span></div>
+  </div>
+  <div class="card" id="tip">暖点＝喇叭（朝内发声，短线为轴向）　蓝/红点＝L/R 耳　虚线＝中轴　青色＝球面网格</div>
+</div>
+
+<article>
+  <h2>一、直接答案：9 是数学下限，12 是能无混叠实现的最小</h2>
+  <p>蛋形从球谐 <code>l=2</code> 开始，所以必须上<strong>二阶 Ambisonics（N=2）</strong>：三维完整编码通道数 <code>(N+1)²=9</code>（AmbiX：W,Y,Z,X,V,T,R,S,U；FuMa 记 W,X,Y,Z,R,S,T,U,V）。解码要求扬声器数 <code>M ≥ (N+1)²</code>，于是<strong>纯自由度下限是 9 只</strong>。</p>
+  <p class="note">但 9 只不能算「完整布局」。要让球谐系数被精确恢复、不出现空间混叠，球面采样点须构成 <code>t ≥ 2N</code> 的球面 t-design，二阶即 <strong>degree-4</strong>。等权球面 4-design 的最小点数已被证明是 <strong>12</strong>，且 9/10/11 点都不存在；正二十面体 12 顶点本身是 5-design，正好满足并留一倍余量。所以工程上推荐的最小值也是 12。」</p>
+  <p>MathWorks 的 <code>tdesignLoudspeakerLayout(Degree=4)</code> 恰好返回 12 个扬声器方向，配合 <code>ambisonicDecoderMatrix(order=2, ..., Decoder="sad")</code> 采样解码最优；LAC 2009 也给二阶 periphonic 解码「理论 10、推荐 12」。</p>
+
+  <h2>二、最佳几何结构：正二十面体 12 顶点（5 重轴朝中轴 z）</h2>
+  <p>把 12 只等距放在半径 R≈1.2 m 的球面上，全部主轴向内指向中心，逐只校准电平与延时。仰角 <code>±26.565° = arcsin(1/√5) = arctan(1/2)</code>，上下两圈各 5 点、方位错开 36°，加南北两极：</p>
+  <table>
+    <tr><th>层</th><th>数量</th><th>方位角 / 仰角</th></tr>
+    <tr><td>北极</td><td>1</td><td>— / +90°</td></tr>
+    <tr><td>上环</td><td>5</td><td>0,72,144,216,288° / +26.565°</td></tr>
+    <tr><td>下环</td><td>5</td><td>36,108,180,252,324° / −26.565°</td></tr>
+    <tr><td>南极</td><td>1</td><td>— / −90°</td></tr>
+  </table>
+  <pre>单位方向 û：  (0,0,±1)
+             ( (2/√5)·cos a , (2/√5)·sin a , ±1/√5 )
+上环 a = i·72°   下环 a = i·72° + 36°   (i = 0…4)</pre>
+  <p>为什么它是「最佳」：正多面体顶点/面心是球面上仅有的绝对均匀分布点集；12 点二十面体是最小 4-design，解码矩阵条件数最低、各方向能量增益一致、rE 与 rV 方向对齐，且天然有南北极对应蛋的两头、双环对应中间胖带，与上一轮的旋转卵形中轴完全同轴。</p>
+
+  <h2>三、完整信号链（旋转要换矩阵了）</h2>
+  <pre>音乐 ──► 9 声道二阶编码 ACN/SN3D ──► 旋转 T ──► SAD 解码 D(12×9) ──► 12 路功放
+B = [ B₀(1) | B₁(3) | B₂(5) ]
+T = diag( 1 , R₃×₃(ψ,θ,φ) , D²₅×₅(ψ,θ,φ) )   // D² = l=2 的 Wigner-D 实球谐表示
+g = T·B·Dᵀ</pre>
+  <p class="note">上一轮那条 <code>X'=Xcosψ+Ysinψ</code> 只对 l=1 有效。二阶旋转必须额外给 5 个 l=2 通道套 5×5 Wigner-D 矩阵，否则「转蛋」时四极项不跟着转，蛋会变形。工具里直接用 IEM <code>SceneRotator</code> / SPARTA <code>rotator</code> 或 HOA 旋转矩阵，别手搓。</p>
+
+  <h2>四、把「球」变成「蛋」的两条接法</h2>
+  <p><strong>A｜信号域（推荐，保留 12 点球面的最优性）</strong>：9 通道里已能表达 l=2 的方向-幅度轮廓；再在编码端加 <strong>NFC-HOA 距离编码滤波器组</strong>，把上一轮的 <code>r(û)=A·sin v·(1+k·cos v)</code> 写进径向系数，解码前按阵列半径做近场补偿 <code>1/Fₘ(ω)</code>。Ambisonics 本身只给方向、距离得靠这层补。</p>
+  <p><strong>B｜物理域（勾选网页里的「拉伸到蛋面」）</strong>：12 个方向 ûᵢ 不变，半径改成 <code>rᵢ=r(ûᵢ)</code>，喇叭真贴在蛋壳内侧。此时球面 t-design 的均衡性被破坏，且每只喇叭距离不同 → 低频近场 boost 与 ILD 强调各不相同，需要逐只做 NFC 滤波，或改用 <code>AllRAD</code>（先解到高密 t-design 虚拟阵列，再 VBAP 映射到实际点）/ 按实际位置求伪逆。好处是真正产生上一轮说的「贴片扫过耳朵」的近场视差。</p>
+
+  <h2>五、要更稳就往上走一档</h2>
+  <table>
+    <tr><th>阶数</th><th>通道</th><th>推荐最小布局</th></tr>
+    <tr><td>2（够蛋形）</td><td>9</td><td>12 只 · 正二十面体顶点（4/5-design）</td></tr>
+    <tr><td>3</td><td>16</td><td>20 只 · 正十二面体顶点</td></tr>
+    <tr><td>4</td><td>25</td><td>degree-8 t-design（约 36+ 点）</td></tr>
+  </table>
+  <p>落地要点：12 路独立输出声卡；听音头中心尽量在阵列中心（偏离会破坏甜区）；小音箱低频不足可把最低频段只走 W 或交给低音炮；不做头部追踪时旋转是「世界锁定」，人转头蛋会跟着房间转。</p>
+  <p class="note">一句话：<strong>9 只是方程能解的下限，12 只正二十面体顶点才是「最小且完整、无空间混叠」的最佳几何结构</strong>；蛋形靠二阶 l=2 通道 + 近场距离编码（或把 12 点拉到蛋面并逐只近场补偿）实现。</p>
+</article>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const P={R:1.20,A:1.00,c:1.35,k:0.28,tilt:0,omega:12};
+const DEF=JSON.parse(JSON.stringify(P));
+let psi=0,playing=true,vx=-Math.PI/2,vy=0,drag=null,W=0,H=0,DPR=1; // 初开中轴竖直（A65/N335）
+const SL=[['R','阵列半径 R (m)',.6,2.2,.01],['A','蛋 赤道半径 A',.5,1.6,.01],
+ ['c','蛋 半长轴 c',.6,2.2,.01],['k','蛋 偏斜 k',-.6,.6,.01],
+ ['tilt','中轴倾角 (°)',-45,45,1],['omega','转速 ω (°/s)',-60,60,1]];
+const box=document.getElementById('sliders');
+SL.forEach(([id,label,mi,ma,st])=>{
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML=`<label>${label}<b id="v_${id}"></b></label><input type="range" id="s_${id}" min="${mi}" max="${ma}" step="${st}" value="${P[id]}">`;
+  box.appendChild(d);
+  const el=d.querySelector('input'),out=d.querySelector('b');
+  const show=()=>out.textContent=(st===1?P[id]:(+P[id]).toFixed(2));show();
+  el.addEventListener('input',()=>{P[id]=+el.value;show();});
+});
+const em=document.getElementById('eggmode'),qd=document.getElementById('quad'),mh=document.getElementById('mesh');
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'⏸ 暂停旋转':'▶ 继续旋转';};
+document.getElementById('reset').onclick=()=>{Object.assign(P,DEF);psi=0;vx=-Math.PI/2;vy=0;
+ SL.forEach(([id,,,st])=>{document.getElementById('s_'+id).value=P[id];
+   document.getElementById('v_'+id).textContent=st===1?P[id]:(+P[id]).toFixed(2);});};
+
+function resize(){DPR=Math.min(devicePixelRatio||1,2);const r=cv.getBoundingClientRect();W=r.width;H=r.height;
+ cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);resize();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;vy+=(e.clientX-drag.x)*.006;vx+=(e.clientY-drag.y)*.006;
+ vx=Math.max(-Math.PI/2,Math.min(Math.PI/2,vx));drag={x:e.clientX,y:e.clientY};});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[[c,-s,0],[s,c,0],[0,0,1]];};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[[1,0,0],[0,c,-s],[0,s,c]];};
+const Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[[c,0,s],[0,1,0],[-s,0,c]];};
+const mm=(A,B)=>{const o=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++){let v=0;for(let k=0;k<3;k++)v+=A[i][k]*B[k][j];o[i][j]=v;}return o;};
+const mv=(M,p)=>[M[0][0]*p[0]+M[0][1]*p[1]+M[0][2]*p[2],M[1][0]*p[0]+M[1][1]*p[1]+M[1][2]*p[2],M[2][0]*p[0]+M[2][1]*p[1]+M[2][2]*p[2]];
+const norm=p=>{const l=Math.hypot(...p)||1;return p.map(x=>x/l);};
+let ROT,VIEW;
+function upd(){ROT=mm(Rx(P.tilt*Math.PI/180),Rz(psi));VIEW=mm(Rx(vx),Ry(vy));}
+const world=p=>mv(ROT,p);
+function proj(p){const q=mv(VIEW,p),f=8,s=f/(f-q[2]),S=Math.min(W,H)*.29;
+ return{x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2]};}
+function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
+ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
+function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}
+ ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();ctx.restore();}
+function txt(p,s,col,sz){ctx.save();ctx.fillStyle=col;ctx.font=`${sz||11}px -apple-system,sans-serif`;ctx.fillText(s,p.x+7,p.y-6);ctx.restore();}
+
+// 正二十面体 12 顶点（5 重轴朝 z）
+function ico(){
+  const a=[];a.push([0,0,1],[0,0,-1]);
+  const r=2/Math.sqrt(5),h=1/Math.sqrt(5);
+  for(let i=0;i<5;i++){
+    const u=i*72*Math.PI/180,v=(i*72+36)*Math.PI/180;
+    a.push([r*Math.cos(u),r*Math.sin(u),h],[r*Math.cos(v),r*Math.sin(v),-h]);
+  }
+  return a;
+}
+// 蛋面：方向不变，半径按 r(û) 拉伸
+function eggOf(u){
+  const v=Math.acos(Math.max(-1,Math.min(1,u[2]))),az=Math.atan2(u[1],u[0]);
+  const rho=P.A*Math.sin(v)*(1+P.k*Math.cos(v));
+  return [rho*Math.cos(az),rho*Math.sin(az),P.c*Math.cos(v)];
+}
+const quadColor=v=>{const q=(3*Math.cos(v)**2-1)/2; // Y20
+ return q>=0?`rgba(255,107,122,${(.18+.5*q).toFixed(2)})`:`rgba(89,166,255,${(.18+.5*-q).toFixed(2)})`;};
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(playing){psi+=P.omega*Math.PI/180*dt;psi%=Math.PI*2;}
+  upd();
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,'#101a2c');g.addColorStop(1,'#070b14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  // 球面 / 蛋面网格
+  if(mh.checked){
+    const NU=26,NV=16;
+    const surf=(u,v)=>em.checked?eggOf([Math.sin(v)*Math.cos(u),Math.sin(v)*Math.sin(u),Math.cos(v)]):
+      [Math.sin(v)*Math.cos(u),Math.sin(v)*Math.sin(u),Math.cos(v)];
+    for(let iv=0;iv<=NV;iv++){const v=iv/NV*Math.PI;
+      for(let iu=0;iu<NU;iu++){
+        const a=proj(world(surf(iu/NU*2*Math.PI,v).map(x=>x*P.R))),
+              b=proj(world(surf((iu+1)/NU*2*Math.PI,v).map(x=>x*P.R)));
+        const col=qd.checked?quadColor(v):`rgba(77,227,193,${(.06+.30*(a.z+2.2)/4.4).toFixed(3)})`;
+        line(a,b,col,qd.checked?1.1:(a.z>0?.9:.7));
+      }}
+    if(!qd.checked)for(let iu=0;iu<NU;iu++){const u=iu/NU*2*Math.PI;
+      for(let iv=0;iv<NV;iv++){
+        const a=proj(world(surf(u,iv/NV*Math.PI).map(x=>x*P.R))),b=proj(world(surf(u,(iv+1)/NV*Math.PI).map(x=>x*P.R)));
+        line(a,b,`rgba(77,227,193,${(.05+.22*(a.z+2.2)/4.4).toFixed(3)})`,.7);
+      }}
+  }
+  // 中轴 / 质心 / 双耳
+  const L=(em.checked?P.c*1.25:1.25);
+  line(proj(world([0,0,-L*P.R])),proj(world([0,0,L*P.R])),'rgba(150,165,195,.55)',1.2,[5,5]);
+  const O=proj(world([0,0,0]));dot(O,3,'#e8eef7');txt(O,'质心 / 头中心','#8b98ae',10);
+  const d=.18,sL=proj(world([-d/2,0,0])),sR=proj(world([d/2,0,0]));
+  line(sL,sR,'rgba(232,238,247,.45)',1.4);dot(sL,5,'#59a6ff',10);dot(sR,5,'#ff6b7a',10);
+
+  // 12 只喇叭
+  const t=now/1000;
+  const arr=ico().map((u,i)=>{
+    const q=(em.checked?eggOf(u):u).map(x=>x*P.R);
+    const w=world(q),p=proj(w),v=Math.acos(Math.max(-1,Math.min(1,u[2])));
+    const act=.4+.6*Math.abs(Math.sin(1.3*t+i*.83));
+    return{i,u,w,p,v,act};
+  }).sort((a,b)=>a.p.z-b.p.z);
+  arr.forEach(o=>{
+    const inn=norm(o.w).map(x=>-x*.13*P.R);
+    line(o.p,proj([o.w[0]+inn[0],o.w[1]+inn[1],o.w[2]+inn[2]]),
+      `rgba(255,180,92,${(.3+.5*o.act).toFixed(2)})`,1.6);
+    const hue=22+o.i/12*38;
+    dot(o.p,3.4+3.6*o.act,`hsla(${hue},95%,${58+16*o.act}%,${.45+.55*o.act})`,8+12*o.act);
+    if(o.i<2||o.i%5===0)txt(o.p,'#'+(o.i+1),'rgba(255,205,150,.75)',10);
+  });
+  // 读数
+  const rs=arr.map(o=>Math.hypot(...o.w));
+  document.getElementById('h_R').textContent=P.R.toFixed(2)+' m';
+  document.getElementById('h_psi').textContent=(psi*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('h_rng').textContent=Math.min(...rs).toFixed(2)+'–'+Math.max(...rs).toFixed(2)+' m';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

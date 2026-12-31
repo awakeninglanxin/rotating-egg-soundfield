@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>旋转蛋形声场 · 三种蛋形公式（含舒伯格蛋）实现说明</title>
+<style>
+  :root{ --bg:#070b14; --ink:#e8eef7; --dim:#8b98ae; --cy:#4de3c1; --or:#ffb45c; --l:#59a6ff; --r:#ff6b7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  #wrap{position:relative;height:78vh;min-height:420px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .card{position:absolute;background:rgba(12,18,30,.82);border:1px solid rgba(120,150,190,.22);border-radius:14px;backdrop-filter:blur(10px)}
+  #ctrl{left:14px;top:14px;width:236px;padding:12px 14px;max-height:calc(100% - 28px);overflow:auto}
+  #ctrl h1{margin:0 0 2px;font-size:15px;letter-spacing:.5px}
+  #ctrl .sub{color:var(--dim);font-size:11px;margin-bottom:10px}
+  .row{margin:7px 0}
+  .row label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+  .row label b{color:var(--cy);font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:18px;margin:0;accent-color:var(--cy)}
+  select{width:100%;background:#101a2c;color:var(--cy);border:1px solid rgba(77,227,193,.4);border-radius:8px;padding:6px;font-size:12px;margin:0 0 8px}
+  .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  button{flex:1;min-width:88px;background:rgba(77,227,193,.1);border:1px solid rgba(77,227,193,.4);color:var(--cy);border-radius:8px;padding:6px;font-size:12px;cursor:pointer}
+  button:hover{background:rgba(77,227,193,.22)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin-top:8px}
+  #hud{right:14px;top:14px;width:212px;padding:11px 13px;font-size:11px;font-variant-numeric:tabular-nums}
+  #hud h2{margin:0 0 6px;font-size:12px;color:var(--or);letter-spacing:.5px}
+  #hud div{display:flex;justify-content:space-between;color:var(--dim)}
+  #hud span{color:var(--ink)}
+  #tip{left:14px;bottom:12px;padding:7px 11px;font-size:11px;color:var(--dim)}
+  article{max-width:960px;margin:0 auto;padding:8px 20px 70px}
+  article h2{font-size:17px;margin:26px 0 8px;border-left:3px solid var(--cy);padding-left:10px}
+  article h3{font-size:14px;color:var(--cy);margin:18px 0 4px}
+  article p{color:#c3cddd;margin:6px 0}
+  article code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0d1422;border:1px solid rgba(120,150,190,.2);border-radius:10px;padding:12px;overflow:auto;color:#bfe9df;font-size:12px;line-height:1.6}
+  code{background:rgba(77,227,193,.1);padding:1px 5px;border-radius:4px;color:#a7f0de}
+  .note{border-left:2px solid var(--or);padding-left:12px;color:#e5c9a8;font-size:13px}
+  .kv{color:var(--dim);font-size:12px}
+  @media(max-width:720px){
+    #wrap{height:62vh;min-height:380px}
+    #ctrl{width:180px;left:8px;top:8px;padding:9px 10px;max-height:calc(100% - 16px)}
+    #ctrl h1{font-size:13px} #hud{right:8px;top:8px;width:150px;padding:8px;font-size:10px}
+    #tip{display:none} article{padding:8px 14px 50px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div class="card" id="ctrl">
+    <h1>旋转蛋形声场 · 三种蛋形公式</h1>
+    <div class="sub">拖动可转视角（初开虚线中轴竖直朝上）· 参数实时生效</div>
+    <select id="model">
+      <option value="sch">舒伯格 Die Ei-Kurve（尖端朝上）</option>
+      <option value="hype">双曲面斜切 · 黄金蛋（z0=φ, α=31.717°）</option>
+      <option value="oct">双曲面斜切 · 八度蛋（z0=5/3, α=33.690°）</option>
+      <option value="skew">原式 · 偏斜卵形 A·sin v·(1+k·cos v)</option>
+    </select>
+    <div id="sliders"></div>
+    <label class="chk"><input type="checkbox" id="rays" checked> 显示耳→贴片视线（近场视差）</label>
+    <label class="chk"><input type="checkbox" id="shell" checked> 显示蛋壳网格</label>
+    <div class="btns"><button id="play">⏸ 暂停旋转</button><button id="reset">↺ 复位</button></div>
+  </div>
+  <div class="card" id="hud">
+    <h2>实时听感参数</h2>
+    <div>旋转角 ψ <span id="h_psi">0°</span></div>
+    <div>角速度 <span id="h_om">18°/s</span></div>
+    <div>蛋形公式 <span id="h_model">–</span></div>
+    <div>ρmax · c/ρmax <span id="h_shape">–</span></div>
+    <div>最近贴片 <span id="h_near">#0</span></div>
+    <div>r_L (左耳) <span id="h_rl">–</span></div>
+    <div>r_R (右耳) <span id="h_rr">–</span></div>
+    <div>Δr = r_L−r_R <span id="h_dr">–</span></div>
+    <div>ITD ≈ Δr/c <span id="h_itd">–</span></div>
+    <div>近场 ILD <span id="h_ild">–</span></div>
+    <div>贴片平均半径 <span id="h_avg">–</span></div>
+  </div>
+  <div class="card" id="tip">青色＝蛋壳经纬（当前蛋形公式）　暖点＝贴在蛋内表面的喇叭　虚线＝中轴/旋转轴（初开竖直）　蓝点 L 耳　红点 R 耳</div>
+</div>
+
+<article>
+  <h2>一、把"球"改成"蛋"，改的到底是什么</h2>
+  <p>上一轮的球形声场，本质是<strong>方向 û 上的球谐展开</strong>：B-format 的 W/X/Y/Z 描述原点附近声压与三个方向梯度，声源被默认放在半径 r→∞ 的球面上（远场平面波假设）。球谐基只认方向，不认半径。</p>
+  <p>所以"蛋形声场"不是换一套球谐基，而是加一层<strong>方向 → 半径的映射</strong> r(û)：每个方向上的声源不再是同样远，而是落在蛋壳上。本文的蛋壳是<strong>旋转蛋体</strong>（绕中轴 z 回转），由一条经线剖面 ρ(v) 决定：</p>
+  <pre>u ∈ [0,2π)  方位角        v ∈ [0,π]  极角(0 = 尖端正上 z=+c)
+p(u,v) = [ ρ(v)·cos u ,  ρ(v)·sin u ,  z(v) ]
+q_j(t) = R_x(tilt) · R_z(ψ(t)) · p_j ,   ψ(t) = ω·t</pre>
+  <p>其中剖面 ρ(v) 可选<strong>三种蛋形公式</strong>（下拉框切换，详见第六节）：原式偏斜卵形、单叶双曲面斜切蛋（黄金蛋 / 八度蛋）、舒伯格 Die Ei-Kurve。
+  <p class="kv">A＝赤道半径(胖瘦)　c＝半长轴(长短)　k＝偏斜(尖钝不对称)　tilt＝中轴倾角　ω＝自转角速度。蛋绕自己的中轴转，正好对应上一轮绕 z 轴的 yaw 旋转，能无缝接到水平四音箱。</p>
+
+  <h2>二、为什么必须把耳朵挪开质心</h2>
+  <p class="note">关键结论：若听者仍在旋转中心，把球面拉成蛋面只改变"同一方向上的源有多远"，方向分布完全不变 → 耳朵几乎听不出蛋，只感到极轻微的电平/延时差异。蛋形被"听"出来，靠的是听者偏离旋转中心后的<strong>近场视差</strong>。</p>
+  <p>按你的设定，头中心在中轴上、质心附近：O′ = (0, 0, z0)，两耳沿耳轴左右分开 d：</p>
+  <pre>e_L = (−d/2, 0, z0)      e_R = (+d/2, 0, z0)
+r_{j,e}(t) = | q_j(t) − e |          û_{j,e}(t) = (q_j(t) − e) / r_{j,e}(t)
+g_{j,e}   = 1 / r_{j,e}               τ_{j,e} = r_{j,e} / 343
+ITD ≈ (r_{j,L} − r_{j,R})/343 · 1000 ms
+ILD ≈ 20·log10(r_{j,R} / r_{j,L})  dB</pre>
+  <p>贴片随蛋转到靠近某一侧耳朵时变响、变早，转过去变远变弱，形成随 ψ 周期起伏的"呼吸/擦耳感"；而赤道、钝头、尖头三处的 r(ψ) 曲线形状不同（尖头处贴片离轴近、赤道处离轴远），于是<strong>蛋的轮廓被编码进距离调制包络</strong>，而不是编码进方向。这就是球形方案里没有的那层信息。</p>
+  <p>右侧面板实时显示最近贴片的 r_L / r_R / Δr / ITD / 近场 ILD，拖 <code>耳间距 d</code>、<code>轴向偏移 z0</code>、<code>k</code> 能直接看到数值怎么变——这几个就是"蛋感"的调音旋钮。</p>
+
+  <h2>三、从音乐到声音：两条实现链路</h2>
+  <h3>路线 A：表面贴片（最贴合"喇叭贴在旋转蛋壳内侧"）</h3>
+  <pre>音乐 ──► 分频/分配 ──► N 个贴片信号 s_j(t)（贴片间加去相关）
+      ──► q_j(t)=R(ψ)·p_j，喇叭法线朝内（图中短线段）
+      ──► 对每只耳做近场渲染：
+            s_j · (1/r_{j,e}) · delay(τ_{j,e}) · [HRTF(û_{j,e}) 卷积]
+            + 可选多普勒 f→f·(1 − ṙ_{j,e}/343)
+      ──► 左右耳信号相加 ──► 耳机（或经串扰抵消送音箱）</pre>
+  <p>贴片在蛋面用 Fibonacci 球分布取点（图中暖色点），短线段表示喇叭朝质心发声。音乐可按频段或声道分给不同贴片：低频给钝头大贴片、高频给尖头小贴片，旋转时会产生"音色随空间扫过"的效果。</p>
+
+  <h3>路线 B：接回上一轮的 4 音箱十字阵</h3>
+  <pre>每个贴片按"从质心看的方向" û_j=(θ,φ) 做一阶编码（乘近场包络 1/r）：
+   W = s_j · g_j ,  X = s_j·g_j·cosθ cosφ ,  Y = s_j·g_j·sinθ cosφ ,  Z = s_j·g_j·sinφ
+四通道求和得 B(t) ──► yaw 旋转矩阵（或直接让贴片方位 θ_j+ψ）
+   X' =  X cosψ + Y sinψ ,  Y' = −X sinψ + Y cosψ
+──► 十字解码：前=(W+2X)/4  右=(W+2Y)/4  后=(W−2X)/4  左=(W−2Y)/4</pre>
+  <p class="note">必须说清的边界：4 只音箱共面，Z 通道解出来系数为 0。蛋的"上下尖头/高度轮廓"在纯四音箱上出不来，只能靠 HRTF 双耳渲染，或把 Z 做频谱整形少量混入 W 作心理声学暗示。水平环绕层（蛋的赤道带）则由四音箱完整承担。</p>
+
+  <h2>四、参数 ↔ 听感对照</h2>
+  <p><code>A / c</code> 胖瘦与长短：决定贴片平均半径，影响整体混响感与近场强度；<code>k</code> 尖钝：决定 r(ψ) 包络是否上下不对称，是"蛋味"最主要的旋钮；<code>tilt</code> 让蛋尖朝前/倾斜，使旋转时出现前后不对称的扫掠；<code>ω</code> 转速决定包络起伏频率（≈ω·N/360 的贴片掠过率），过快会从"空间感"变成"颤音"；<code>d</code> 耳间距放大 ILD/ITD；<code>z0</code> 让头离开质心，产生前后贴片距离偏置；<code>N</code> 贴片密度决定声场是"离散喇叭"还是连续蛋壳。</p>
+
+  <h2>五、落地工具与坑</h2>
+  <p>Ambisonics 侧继续用 IEM Plugin Suite / SPARTA 的 <code>rotator</code> + <code>ambiDEC</code>；贴片近场渲染用 Max/MSP、SuperCollider（VBAP / HOA 近场扩展）、或自己写 1/r + 延时 + HRTF 卷积（SOFA 文件 + ambiBIN 可直接做）。要把"蛋感"做得严谨，可进一步用<strong>近场 Ambisonics / 距离编码</strong>（球谐乘径向基，或按 r 分层的多阶解码），把 r(û) 写进编码矩阵，而不是只在后级乘增益。</p>
+  <p>坑：贴片数少 + 转速高 → 明显的梳状/颗粒感（贴片间加去相关、加 5–20 ms 随机延时）；1/r 在贴片贴耳时会爆电平，需限幅或设 r_min；四音箱甜点小、一阶在 90° 间隔定位本就偏软；若不做头部追踪，旋转是"世界锁定"，人转头时蛋会跟着房间转而不是跟着头转。</p>
+
+  <h2>六、三种蛋形公式：从「偏斜卵形」到舒伯格 Die Ei-Kurve</h2>
+  <p>原式的 <code>ρ = A·sin v·(1+k·cos v)</code> 只是把球面经线乘一个一阶偏斜因子，虽然能做出「一头钝一头尖」，但赤道附近曲率变化过于简单，<strong>并没有真正复现蛋壳的卵形曲率</strong>。本次在网页里补进两种有明确数学来源的蛋形，并保留原式作对照：</p>
+
+  <h3>① 单叶双曲面斜切蛋（闭式，黄金蛋 / 八度蛋）</h3>
+  <p>取一条单叶双曲面（绕 z 轴）<code>ρ² = 1/(z0 − z·sinα)² − (z·cosα)²</code>，用与轴成 α 的平面去切，切口曲线本身就是一条闭合卵形线（尖钝两端不对称）。把它绕长轴回转就得到光滑蛋体。令 g(z)=1/(z0−z·sinα)²−z²cos²α ≥ 0 得闭式区间，ρ 直接开方：</p>
+  <pre>ρ(z) = √[ 1/(z0 − z·sinα)² − (z·cosα)² ] ,   z·cosα·(z0 − z·sinα) ∈ [−1, 1]
+端点 z1,z2 由  −sinα·cosα·z² + z0·cosα·z ∓ 1 = 0 的小根给出 → 归一化到 z=±c
+黄金蛋  z0 = φ = 1.618033988749895 ,  α = 31.71747441146101°  （黄金比 / 黄金角）
+八度蛋  z0 = 5/3 = 1.6666666666666667 , α = 33.690067525979785°（舒伯格八度）</pre>
+  <p class="kv">源码依据：PKS 参数台 F0_GOLD_A / F0_GOLD_Z / F0_OCT_A / F0_OCT_Z；舒伯格蛋形公式曲面方程 <code>x²+y²=1/(b−z·sinα)²−(z·cosα)²</code>。</p>
+
+  <h3>② 舒伯格 Die Ei-Kurve（参数方程绕长轴回转）</h3>
+  <p>舒伯格用 3-4-5 直角三角形的比例 <code>k = 2/3, b = 5/3, m = 2/3</code> 写出蛋形经线（长轴为 y）：</p>
+  <pre>x(t) = 2·sin t / ( b + √(b² − 4k·cos t) )
+y(t) = m·[ −√(1+k²)·( −√(b²−4k) + √(b²+4k) ) / (2k) ]
+     + (1/(2√(1+k²)))·[ ((k²−1)/k)·b + ((k²+1)/k)·√(b²−4k·cos t) ] − C₂
+C₂ = ( b(k²−1) + √(b²−4k)·(k²+1) ) / (2k·√(1+k²)) ,  t ∈ [0, 2π]（取上半支 t∈[0,π]）
+→ 令 ρ(v) = 2·r(t)/L · A·c ， z(v) = c·cos v ，L 为 y 的半幅</pre>
+  <p>网页中的实现：按 t∈[0,π] 把 (x(t), y(t)) 打表 220 点（沿 t 单调，可二分反查），再绕长轴回转成光滑蛋体，<strong>不画钢架</strong>；尖端朝 +z，赤道半径 ≈0.93·A·c，长径比 c/ρmax ≈ 1.45（默认参数）。面板里 <code>舒伯格 b</code>、<code>舒伯格 k</code> 可调，默认 b=5/3、k=2/3 即原版比例。</p>
+  <p class="note">三种公式的差别：偏斜卵形赤道偏鼓、尖钝由 k 强控；双曲面斜切蛋的两端曲率由 z0、α 决定，黄金蛋（z0=φ）与八度蛋（z0=5/3）只差约 2°，但尖端更收；舒伯格蛋中段最饱满、两端收得最快。右侧 HUD 实时给出当前公式名与 ρmax / c/ρmax，可逐一切换对比蛋感（ITD/ILD 包络随之变化）。</p>
+
+  <h3>③ 为什么是「回转剖面」而不是直接拿 PKS 的舒伯格锥面</h3>
+  <p>参数台里的舒伯格锥面 <code>f0SchR(θ,z,c)</code> 含 <code>cos(cθ)·e^{cθ}</code> 的非轴对称项，只有特定参数区间内斜切才闭合；要得到<strong>光滑蛋体</strong>，把 Die Ei-Kurve 经线绕长轴回转是严格闭式、处处光滑、参数只有 (A, c, b, k) 的唯一正确做法。</p>
+</article>
+
+<script>
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const GOLD_Z0=1.618033988749895, GOLD_A=31.71747441146101, OCT_Z0=5/3, OCT_A=33.690067525979787;
+const P={model:'sch',A:1.00,c:1.35,k:0.28,hypZ0:GOLD_Z0,hypA:GOLD_A,schB:5/3,schK:2/3,
+  tilt:0,omega:18,d:0.18,z0:0.05,N:28};
+const DEF=JSON.parse(JSON.stringify(P));
+let psi=0, playing=true, viewRx=-Math.PI/2, viewRy=0, drag=null, W=0,H=0,DPR=1; // 初开中轴竖直（A65/N335）
+
+// [id, 标签, min, max, step, 所属公式组('' = 全部可见)]
+const SL=[['A','赤道半径 A (m)',.5,1.6,.01,''],['c','半长轴 c (m)',.6,2.2,.01,''],
+ ['k','偏斜 k (尖钝)',-.6,.6,.01,'skew'],
+ ['hypZ0','双曲面 z0',1.0,2.5,.001,'hype'],['hypA','斜切角 α (°)',10,60,.05,'hype'],
+ ['schB','舒伯格 b',1.2,2.4,.01,'sch'],['schK','舒伯格 k',.2,1.0,.01,'sch'],
+ ['tilt','中轴倾角 (°)',-45,45,1,''],['omega','转速 ω (°/s)',-90,90,1,''],
+ ['d','耳间距 d (m)',.02,.6,.01,''],['z0','轴向偏移 z0 (m)',-.8,.8,.01,''],['N','贴片数 N',8,64,1,'']];
+const DEC={hypZ0:4,hypA:2,schB:2,schK:2};
+const fmt=(id,st)=>DEC[id]!=null?(+P[id]).toFixed(DEC[id]):(st===1?P[id]:(+P[id]).toFixed(2));
+const box=document.getElementById('sliders'), rows=[];
+SL.forEach(([id,label,mi,ma,st,grp])=>{
+  const d=document.createElement('div'); d.className='row'; d.dataset.m=grp||'';
+  d.innerHTML=`<label>${label}<b id="v_${id}"></b></label><input type="range" id="s_${id}" min="${mi}" max="${ma}" step="${st}" value="${P[id]}">`;
+  box.appendChild(d); rows.push(d);
+  const el=d.querySelector('input'), out=d.querySelector('b');
+  const show=()=>out.textContent=fmt(id,st);
+  show();
+  el.addEventListener('input',()=>{P[id]=+el.value;show();});
+});
+const modelSel=document.getElementById('model'); modelSel.value=P.model;
+const grpOf=m=>m==='oct'?'hype':m;
+function syncRows(){const g=grpOf(P.model);rows.forEach(d=>{d.style.display=(!d.dataset.m||d.dataset.m===g)?'':'none';});}
+function syncInputs(){SL.forEach(([id,,,st])=>{document.getElementById('s_'+id).value=P[id];
+  document.getElementById('v_'+id).textContent=fmt(id,st);});syncRows();}
+modelSel.onchange=()=>{P.model=modelSel.value;
+  if(P.model==='hype'){P.hypZ0=GOLD_Z0;P.hypA=GOLD_A;}
+  if(P.model==='oct'){P.hypZ0=OCT_Z0;P.hypA=OCT_A;}
+  syncInputs();};
+syncRows();
+const FORMULA={sch:'舒伯格 Die Ei-Kurve',hype:'双曲面斜切·黄金蛋',oct:'双曲面斜切·八度蛋',skew:'偏斜卵形'};
+const rays=document.getElementById('rays'), shell=document.getElementById('shell');
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'⏸ 暂停旋转':'▶ 继续旋转';};
+document.getElementById('reset').onclick=()=>{
+  Object.assign(P,DEF);psi=0;viewRx=-Math.PI/2;viewRy=0;modelSel.value=P.model;syncInputs();
+};
+
+function resize(){
+  DPR=Math.min(devicePixelRatio||1,2);
+  const r=cv.getBoundingClientRect(); W=r.width;H=r.height;
+  cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize',resize);resize();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;viewRy+=(e.clientX-drag.x)*.006;viewRx+=(e.clientY-drag.y)*.006;
+  viewRx=Math.max(-Math.PI/2,Math.min(Math.PI/2,viewRx));drag={x:e.clientX,y:e.clientY};});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,-s,0],[s,c,0],[0,0,1]];};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return [[1,0,0],[0,c,-s],[0,s,c]];};
+const Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return [[c,0,s],[0,1,0],[-s,0,c]];};
+function mm(A,B){const o=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++){let v=0;for(let k=0;k<3;k++)v+=A[i][k]*B[k][j];o[i][j]=v;}return o;}
+function mv(M,p){return [M[0][0]*p[0]+M[0][1]*p[1]+M[0][2]*p[2],M[1][0]*p[0]+M[1][1]*p[1]+M[1][2]*p[2],M[2][0]*p[0]+M[2][1]*p[1]+M[2][2]*p[2]];}
+const norm=p=>{const l=Math.hypot(...p)||1;return p.map(x=>x/l);};
+
+/* ==== 蛋形公式族（与主页面 声场布局3D几何图谱.html 同一份 eggMakeProfile） ====
+   1) skew : 偏斜卵形 ρ=A·sin v·(1+k·cos v), z=c·cos v
+   2) hype : 单叶双曲面斜切蛋的闭式剖面 ρ(z)=√[1/(z0−z·sinα)²−(z·cosα)²]（绕 z 轴回转）
+   3) sch  : 舒伯格 Die Ei-Kurve（k=2/3,b=5/3,m=2/3）参数曲线绕长轴回转（尖端朝 +z）
+   返回 v↦{rho,z}，v∈[0,π]，v=0 为尖端 z=+c。 */
+function eggMakeProfile(model,o,c){
+  if(model==='skew'){
+    return function(v){var rho=(o.A==null?1:o.A)*Math.sin(v)*(1+o.k*Math.cos(v));return {rho:rho,z:o.c*Math.cos(v)};};
+  }
+  if(model==='hype'){
+    var z0=o.hypZ0,a=o.hypA*Math.PI/180,sa=Math.sin(a),ca=Math.cos(a);
+    var qa=sa*ca, qc=z0*ca, dp=qc*qc+4*qa, dm=qc*qc-4*qa;
+    if(qa<1e-9||dm<=0) return function(){return {rho:0,z:0};};
+    var z1=(qc-Math.sqrt(dp))/(2*qa), z2=(qc-Math.sqrt(dm))/(2*qa);
+    var zc=(z1+z2)/2,L=(z2-z1)/2;
+    return function(v){var z=zc+L*Math.cos(v),g=1/((z0-z*sa)*(z0-z*sa))-z*z*ca*ca;
+      return {rho:(o.A==null?1:o.A)*o.c*Math.sqrt(Math.max(0,g))/L, z:o.c*Math.cos(v)};};
+  }
+  if(model==='sch'){
+    var k=o.schK,b=o.schB,m2=0.6666666666666666;
+    var sq1=Math.sqrt(1+k*k), sq2=Math.sqrt(Math.max(1e-12,b*b-4*k)), sq3=Math.sqrt(b*b+4*k);
+    var term1=-sq1*(-sq2+sq3)/(2*k);
+    var C2=(b*(k*k-1)+sq2*(k*k+1))/(2*k*sq1);
+    var yv=function(t){var w=Math.sqrt(b*b-4*k*Math.cos(t));return m2*term1+(1/(2*sq1))*(((k*k-1)/k)*b+((k*k+1)/k)*w)-C2;};
+    var xv=function(t){return 2*Math.sin(t)/(b+Math.sqrt(b*b-4*k*Math.cos(t)));};
+    var NB=220,ys=[],rs=[],y0=yv(0),y1=yv(Math.PI);
+    for(var i=0;i<NB;i++){var t=Math.PI*i/(NB-1);ys.push(yv(t));rs.push(xv(t));}
+    var L=Math.abs(y1-y0),yc=(y0+y1)/2,dir=(y1>y0)?1:-1;
+    return function(v){ // 翻转后 v=0 -> 尖端在 z=+c
+      var zt=yc-dir*Math.cos(v)*L/2;
+      var lo=0,hi=NB-1;
+      while(hi-lo>1){var mid=(lo+hi)>>1; if(dir*(ys[mid]-zt)<0) lo=mid; else hi=mid;}
+      var d=ys[hi]-ys[lo],w=Math.abs(d)<1e-12?0:(zt-ys[lo])/d;
+      w=Math.max(0,Math.min(1,w));
+      var r=rs[lo]+(rs[hi]-rs[lo])*w;
+      return {rho:(o.A==null?1:o.A)*o.c*2*r/L, z:o.c*Math.cos(v)};
+    };
+  }
+  return function(){return {rho:0,z:0};};
+}
+let profKey='',PROF=null;
+function getProf(){
+  const m=grpOf(P.model);
+  const k=[m,P.A,P.c,P.k,P.hypZ0,P.hypA,P.schB,P.schK].join('|');
+  if(k!==profKey){profKey=k;PROF=eggMakeProfile(m,P,P.c);
+    let mx=0;for(let i=0;i<=240;i++){const q=PROF(Math.PI*i/240);if(q.rho>mx)mx=q.rho;}PROF.rmax=mx;}
+  return PROF;
+}
+function egg(u,v){const pr=getProf()(v);
+  return [pr.rho*Math.cos(u),pr.rho*Math.sin(u),pr.z];}
+let ROT,VIEW;
+function updateMat(){ROT=mm(Rx(P.tilt*Math.PI/180),Rz(psi));VIEW=mm(Rx(viewRx),Ry(viewRy));}
+function world(p){return mv(ROT,p);}
+function proj(p){
+  const q=mv(VIEW,p), f=8, s=f/(f-q[2]);
+  const S=Math.min(W,H)*.31;
+  return {x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2],s:s};
+}
+function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
+function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}
+  ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();ctx.restore();}
+function txt(p,s,col,size){ctx.save();ctx.fillStyle=col;ctx.font=`${size||11}px -apple-system,sans-serif`;ctx.fillText(s,p.x+8,p.y-6);ctx.restore();}
+
+const GOLD=2.399963229728653;
+function patches(){
+  const a=[];const N=P.N|0;
+  for(let j=0;j<N;j++){
+    const v=Math.acos(1-2*(j+.5)/N),u=j*GOLD;
+    a.push({j,u,v,q:world(egg(u,v))});
+  }
+  return a;
+}
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(playing){psi+=P.omega*Math.PI/180*dt;psi%=Math.PI*2;}
+  updateMat();
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,'#101a2c');g.addColorStop(1,'#070b14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  // 蛋壳网格
+  if(shell.checked){
+    const NU=28,NV=18;
+    for(let iv=0;iv<=NV;iv++){
+      const v=iv/NV*Math.PI;
+      for(let iu=0;iu<NU;iu++){
+        const a=proj(world(egg(iu/NU*2*Math.PI,v))),b=proj(world(egg((iu+1)/NU*2*Math.PI,v)));
+        const al=.06+.32*(a.z+2.2)/4.4;line(a,b,`rgba(77,227,193,${al.toFixed(3)})`,a.z>0?.9:.7);
+      }
+    }
+    for(let iu=0;iu<NU;iu++){
+      const u=iu/NU*2*Math.PI;
+      for(let iv=0;iv<NV;iv++){
+        const a=proj(world(egg(u,iv/NV*Math.PI))),b=proj(world(egg(u,(iv+1)/NV*Math.PI)));
+        const al=.05+.22*(a.z+2.2)/4.4;line(a,b,`rgba(77,227,193,${al.toFixed(3)})`,.7);
+      }
+    }
+  }
+  // 中轴 / 质心 / 耳轴
+  const ax0=proj(world([0,0,-P.c*1.22])),ax1=proj(world([0,0,P.c*1.22]));
+  line(ax0,ax1,'rgba(150,165,195,.55)',1.2,[5,5]);
+  const O=proj(world([0,0,0]));dot(O,3,'#e8eef7');txt(O,'质心 O','#8b98ae',10);
+  const eL=[-P.d/2,0,P.z0],eR=[P.d/2,0,P.z0];
+  const wL=world(eL),wR=world(eR),sL=proj(wL),sR=proj(wR);
+  line(sL,sR,'rgba(232,238,247,.45)',1.4);
+  dot(sL,6,'#59a6ff',12);dot(sR,6,'#ff6b7a',12);
+  txt(sL,'L 耳','#59a6ff',11);txt(sR,'R 耳','#ff6b7a',11);
+
+  // 贴片
+  const ps=patches(),t=now/1000;
+  const arr=ps.map(o=>{const q=o.q;
+    const rL=Math.hypot(q[0]-wL[0],q[1]-wL[1],q[2]-wL[2]);
+    const rR=Math.hypot(q[0]-wR[0],q[1]-wR[1],q[2]-wR[2]);
+    const act=.35+.65*Math.abs(Math.sin(1.6*t+o.j*1.37));
+    return {...o,p:proj(q),rL,rR,act,depth:proj(q).z};
+  }).sort((a,b)=>a.depth-b.depth);
+  arr.forEach(o=>{
+    // 喇叭朝内的法线短线
+    const inn=norm(o.q).map(x=>-x*.13);
+    const tip=[o.q[0]+inn[0],o.q[1]+inn[1],o.q[2]+inn[2]];
+    line(o.p,proj(tip),`rgba(255,180,92,${(.25+.5*o.act).toFixed(2)})`,1.6);
+    const hue=22+o.j/P.N*38;
+    dot(o.p,2.2+3.2*o.act,`hsla(${hue},95%,${55+18*o.act}%,${.35+.6*o.act})`,6+10*o.act);
+  });
+  // 视线：离左耳最近的 3 个贴片
+  const near=[...arr].sort((a,b)=>a.rL-b.rL).slice(0,3);
+  if(rays.checked)near.forEach(o=>{
+    line(sL,o.p,'rgba(89,166,255,.45)',1,[3,4]);
+    line(sR,o.p,'rgba(255,107,122,.45)',1,[3,4]);
+  });
+  // 读数
+  const n0=near[0], avg=arr.reduce((s,o)=>s+Math.hypot(...o.q),0)/arr.length;
+  document.getElementById('h_psi').textContent=(psi*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('h_om').textContent=P.omega+'°/s';
+  if(n0){
+    document.getElementById('h_near').textContent='#'+n0.j;
+    document.getElementById('h_rl').textContent=n0.rL.toFixed(3)+' m';
+    document.getElementById('h_rr').textContent=n0.rR.toFixed(3)+' m';
+    const dr=n0.rL-n0.rR;
+    document.getElementById('h_dr').textContent=(dr>=0?'+':'')+dr.toFixed(4)+' m';
+    document.getElementById('h_itd').textContent=(dr/343*1000).toFixed(3)+' ms';
+    document.getElementById('h_ild').textContent=(20*Math.log10(n0.rR/n0.rL||1)).toFixed(2)+' dB';
+  }
+  document.getElementById('h_avg').textContent=avg.toFixed(3)+' m';
+  {const pr=getProf();
+   document.getElementById('h_model').textContent=FORMULA[P.model];
+   document.getElementById('h_shape').textContent=pr.rmax.toFixed(3)+' m · '+(P.c/Math.max(1e-6,pr.rmax)).toFixed(2);}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

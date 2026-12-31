@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>声场布局 3D 几何图谱 · 柏拉图立体与截角体</title>
+<style>
+  :root{ --bg:#070b14; --ink:#e8eef7; --dim:#8b98ae; --cy:#4de3c1; --or:#ffb45c; --l:#59a6ff; --r:#ff6b7a; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  #wrap{position:relative;height:78vh;min-height:440px;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .card{position:absolute;background:rgba(12,18,30,.84);border:1px solid rgba(120,150,190,.22);border-radius:14px;backdrop-filter:blur(10px)}
+  #ctrl{left:14px;top:14px;width:242px;padding:12px 14px;max-height:calc(100% - 28px);overflow:auto}
+  #ctrl h1{margin:0 0 2px;font-size:15px;letter-spacing:.4px}
+  #ctrl .sub{color:var(--dim);font-size:11px;margin-bottom:9px}
+  select{width:100%;background:#101a2c;color:var(--cy);border:1px solid rgba(77,227,193,.4);border-radius:8px;padding:6px;font-size:12px;margin-bottom:8px}
+  .row{margin:6px 0}
+  .row label{display:flex;justify-content:space-between;font-size:11px;color:var(--dim)}
+  .row label b{color:var(--cy);font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;height:18px;margin:0;accent-color:var(--cy)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);margin-top:6px}
+  .btns{display:flex;gap:8px;margin-top:10px}
+  button{flex:1;background:rgba(77,227,193,.1);border:1px solid rgba(77,227,193,.4);color:var(--cy);border-radius:8px;padding:6px;font-size:12px;cursor:pointer}
+  button:hover{background:rgba(77,227,193,.22)}
+  #hud{right:14px;top:14px;width:224px;padding:11px 13px;font-size:11px;font-variant-numeric:tabular-nums}
+  #hud h2{margin:0 0 6px;font-size:12px;color:var(--or);letter-spacing:.4px}
+  #hud div{display:flex;justify-content:space-between;color:var(--dim)}
+  #hud span{color:var(--ink)}
+  #tip{left:14px;bottom:12px;padding:7px 11px;font-size:11px;color:var(--dim);max-width:60%}
+  article{max-width:960px;margin:0 auto;padding:8px 20px 70px}
+  article h2{font-size:17px;margin:26px 0 8px;border-left:3px solid var(--cy);padding-left:10px}
+  article h3{font-size:14px;color:var(--cy);margin:16px 0 4px}
+  article p{color:#c3cddd;margin:6px 0}
+  article code,pre{font-family:ui-monospace,Menlo,Consolas,monospace}
+  pre{background:#0d1422;border:1px solid rgba(120,150,190,.2);border-radius:10px;padding:12px;overflow:auto;color:#bfe9df;font-size:12px;line-height:1.6}
+  code{background:rgba(77,227,193,.1);padding:1px 5px;border-radius:4px;color:#a7f0de}
+  .note{border-left:2px solid var(--or);padding-left:12px;color:#e5c9a8;font-size:13px}
+  table{border-collapse:collapse;width:100%;font-size:12px;margin:8px 0;color:#c3cddd}
+  th,td{border:1px solid rgba(120,150,190,.2);padding:6px 9px;text-align:left}
+  th{background:#101a2c;color:var(--cy);font-weight:600}
+  @media(max-width:720px){
+    #wrap{height:64vh;min-height:390px}
+    #ctrl{width:180px;left:8px;top:8px;padding:9px 10px;max-height:calc(100% - 16px)}
+    #ctrl h1{font-size:13px} #hud{right:8px;top:8px;width:154px;padding:8px;font-size:10px}
+    #tip{display:none} article{padding:8px 14px 50px}
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div class="card" id="ctrl">
+    <h1>声场布局 3D 几何图谱</h1>
+    <div class="sub">拖动转视角 · 可显示棱 / 面 / 黄金矩形</div>
+    <select id="sel"></select>
+    <div id="sliders"></div>
+    <label class="chk"><input type="checkbox" id="cE" checked> 显示棱（线框）</label>
+    <label class="chk"><input type="checkbox" id="cF" checked> 显示面（半透明）</label>
+    <label class="chk"><input type="checkbox" id="cL"> 显示顶点编号</label>
+    <label class="chk"><input type="checkbox" id="cG"> 显示 3 个黄金矩形</label>
+    <label class="chk"><input type="checkbox" id="cA" checked> 显示中轴 / 双耳</label>
+    <label class="chk"><input type="checkbox" id="cEgg"> 把顶点拉伸到蛋面</label>
+    <div class="btns"><button id="play">⏸ 暂停自转</button><button id="reset">↺ 复位</button></div>
+  </div>
+  <div class="card" id="hud">
+    <h2 id="h_title">正二十面体</h2>
+    <div>顶点 V <span id="h_V">–</span></div>
+    <div>棱 E <span id="h_E">–</span></div>
+    <div>面 F <span id="h_F">–</span></div>
+    <div>面型 <span id="h_ft">–</span></div>
+    <div>最近顶点角距 <span id="h_ang">–</span></div>
+    <div>对称性 <span id="h_sym">–</span></div>
+    <div>t-design <span id="h_td">–</span></div>
+    <div>二阶解码 cond <span id="h_cond">–</span></div>
+    <div>阵列半径 <span id="h_R">–</span></div>
+    <div>旋转角 <span id="h_psi">0°</span></div>
+  </div>
+  <div class="card" id="tip">暖点＝喇叭（短线朝内发声）　细线＝棱　彩色＝面　虚线＝中轴　蓝/红＝L/R 耳</div>
+</div>
+
+<article>
+  <h2>一、先回答：正二十面体能由正四面体「截角」得到吗？</h2>
+  <p class="note"><strong>不能。</strong>正四面体截角（truncation）得到的是<strong>截角四面体</strong>：4 个正三角形 + 4 个正六边形、12 顶点、18 棱、8 面，属于阿基米德立体。它虽然也恰好 12 个顶点，但顶点在球面上<strong>分布不均匀</strong>（最近角距 50.48°，且存在两类不等价的相邻关系），不构成球面 4-design，做扬声器阵列时解码条件数明显变差。</p>
+  <p>能从正四面体得到正二十面体的是另一种操作：<strong>扭棱 / 旋棱（snubification）</strong>——把原多面体的面彼此分开、共同旋转一个角度、再在缝隙里插入新的正三角形，使所有新棱等长。均匀扭棱作用于正四面体，得到的正是<strong>正二十面体</strong>（20 个正三角形、12 顶点、30 棱）。 顶点数来源也变了：扭棱顶点数 = 原棱数的 2 倍，正四面体 6 条棱 → 12 顶点；而截角顶点数 = 原顶点度数 × 原顶点数 = 3×4 = 12。<strong>两个 12 是巧合，对称群完全不同</strong>（四面体群 T_d 的 12 阶 vs 二十面体群 I_h 的 120 阶）。</p>
+  <p>网页里把「正四面体 / 截角四面体 / 正二十面体」都做成了可切换的 3D 线框＋面模型，切一下就能直观看出：截角体的六边形大面上顶点挤成条带，而二十面体的 20 个三角面把 12 个点均匀铺满球面。</p>
+
+  <h2>二、正二十面体的三种等价构造（都在网页里可见）</h2>
+  <h3>① 五边形反棱柱 + 上下两个五边形锥</h3>
+  <p>取 5 重轴为中轴 z：上下各一圈正五边形（方位错开 36°）构成反棱柱，再在南北各扣一个五边形金字塔，正好 <code>1+5+5+1=12</code> 顶点、20 个正三角形面。 这就是上一轮「上环 5 / 下环 5」的几何本源，也是为什么环点数必须是 5——5 重对称是二十面体自带的。</p>
+  <h3>② 三个互相垂直的黄金矩形</h3>
+  <p>勾选「3 个黄金矩形」即可看到：12 个顶点恰好是 3 张两两垂直、边长比 φ:1 的黄金矩形的 12 个角，坐标 <code>(0,±1,±φ),(±1,±φ,0),(±φ,0,±1)</code>（归一化到单位球）。</p>
+  <h3>③ 与正十二面体互为对偶</h3>
+  <p>把二十面体 20 个三角面的面心取出来，就是正十二面体的 20 个顶点（12 个正五边形面）；反之亦然。所以三阶推荐布局 20 只＝正十二面体顶点，和二阶 12 只＝二十面体顶点是一对镜像。</p>
+
+  <h2>三、顺带补上被打断的「9 只怎么摆」</h2>
+  <p>9 是二阶 <code>(N+1)²=9</code> 的自由度的下限，但<strong>9 点球面 4-design 不存在</strong>（最小是 12），所以任何 9 点布局都只是「方程满秩可解」，解码矩阵条件数必然大于 1、各方向能量会有起伏。我实算了几种二阶解码矩阵的条件数：</p>
+  <table>
+    <tr><th>9 点布局</th><th>cond</th></tr>
+    <tr><td>3×3 分层（纬度 ±39.23°/0°，层间错开 60°）</td><td>1.80</td></tr>
+    <tr><td>1 极 + 4 上环 + 4 下环（仰角 ±30°，错开 45°）</td><td>2.04</td></tr>
+    <tr><td>1 极 + 4 上环 + 4 下环（±26.565°）</td><td>2.09</td></tr>
+    <tr><td>3×3 分层（层不错开）</td><td>15.69</td></tr>
+    <tr><td>2 极 + 7 赤道 / 2 极 + 3 上 + 4 下</td><td>奇异（退化）</td></tr>
+    <tr><td>12 点正二十面体（参考）</td><td>1.00（完美正交）</td></tr>
+  </table>
+  <p>推荐实用解：<strong>1 极 + 4 上环 + 4 下环，仰角 ±30°、上下环错开 45°</strong>（网页里的「9 点：1+4+4」）。有意思的是它正好补上了上一轮说的「单层 4 点环缺 sin2φ」——两圈错开 45° 后，各自缺的那一路被另一圈补回来，整体 9×9 满秩（cond≈2.04）。另一个更优的是 <strong>3×3 分层错开 60°</strong>（cond≈1.80）。</p>
+  <p>但两者都只是「能听」，方向能量一致性、rE/rV 对齐、抗空间混叠都不如 12 点二十面体。要严格无混叠，还是回到 12。</p>
+
+  <h2>四、各布局的声学身份</h2>
+  <table>
+    <tr><th>几何</th><th>点数</th><th>声学用途</th></tr>
+    <tr><td>正四面体顶点</td><td>4</td><td>一阶 3D HOA 最小完整（含真实高度）</td></tr>
+    <tr><td>正八面体 / 立方体顶点</td><td>6 / 8</td><td>一阶 3D 的加密改进，仍一阶</td></tr>
+    <tr><td>截角四面体顶点</td><td>12</td><td>顶点数够但不均匀，非 4-design，不推荐</td></tr>
+    <tr><td>正二十面体顶点</td><td>12</td><td>二阶最小完整、无空间混叠（5-design）</td></tr>
+    <tr><td>正十二面体顶点</td><td>20</td><td>三阶 16 通道推荐布局</td></tr>
+    <tr><td>9 点 1+4+4 / 3×3</td><td>9</td><td>二阶自由度下限，近似可用</td></tr>
+  </table>
+  <p>网页中「拉伸到蛋面」开关会把当前布局的每个顶点方向保持不变、半径改成上一轮的 <code>r(û)=A·sin v·(1+k·cos v)</code>，用来对比球面均匀布局与物理蛋壳布局——拉伸后不再是 t-design，需逐只做近场补偿或改用 AllRAD 解码。</p>
+</article>
+
+<script>
+const GEOM = {"tetra":{"name":"tetra","V":[[0.57735,0.57735,0.57735],[0.57735,-0.57735,-0.57735],[-0.57735,0.57735,-0.57735],[-0.57735,-0.57735,0.57735]],"E":[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],"F":[[0,1,2],[3,0,2],[3,2,1],[0,3,1]]},"cube":{"name":"cube","V":[[-0.57735,-0.57735,-0.57735],[-0.57735,-0.57735,0.57735],[-0.57735,0.57735,-0.57735],[-0.57735,0.57735,0.57735],[0.57735,-0.57735,-0.57735],[0.57735,-0.57735,0.57735],[0.57735,0.57735,-0.57735],[0.57735,0.57735,0.57735]],"E":[[0,1],[0,2],[0,4],[1,3],[1,5],[2,3],[2,6],[3,7],[4,5],[4,6],[5,7],[6,7]],"F":[[6,4,0,2],[5,1,0,4],[7,5,4,6],[1,3,2,0],[3,7,6,2],[5,7,3,1]]},"octa":{"name":"octa","V":[[1.0,0.0,0.0],[-1.0,0.0,0.0],[0.0,1.0,0.0],[0.0,-1.0,0.0],[0.0,0.0,1.0],[0.0,0.0,-1.0]],"E":[[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[2,5],[3,4],[3,5]],"F":[[3,1,5],[0,3,5],[4,1,3],[4,3,0],[2,0,5],[1,2,5],[4,0,2],[4,2,1]]},"ico":{"name":"ico","V":[[0.0,-0.52573,-0.85065],[-0.52573,-0.85065,0.0],[-0.85065,0.0,-0.52573],[0.0,-0.52573,0.85065],[-0.52573,0.85065,0.0],[0.85065,0.0,-0.52573],[0.0,0.52573,-0.85065],[0.52573,-0.85065,0.0],[-0.85065,0.0,0.52573],[0.0,0.52573,0.85065],[0.52573,0.85065,0.0],[0.85065,0.0,0.52573]],"E":[[0,1],[0,2],[0,5],[0,6],[0,7],[1,2],[1,3],[1,7],[1,8],[2,4],[2,6],[2,8],[3,7],[3,8],[3,9],[3,11],[4,6],[4,8],[4,9],[4,10],[5,6],[5,7],[5,10],[5,11],[6,10],[7,11],[8,9],[9,10],[9,11],[10,11]],"F":[[1,2,0],[4,6,2],[5,0,6],[2,6,0],[3,1,7],[7,0,5],[7,1,0],[8,4,2],[8,2,1],[3,8,1],[3,9,8],[8,9,4],[9,10,4],[4,10,6],[10,5,6],[11,7,5],[9,3,11],[11,3,7],[9,11,10],[11,5,10]]},"dodec":{"name":"dodec","V":[[-0.57735,-0.57735,-0.57735],[-0.57735,0.57735,-0.57735],[0.35682,0.0,-0.93417],[-0.35682,0.0,-0.93417],[0.0,-0.93417,0.35682],[0.57735,-0.57735,-0.57735],[0.0,-0.93417,-0.35682],[-0.93417,0.35682,0.0],[-0.93417,-0.35682,0.0],[-0.57735,-0.57735,0.57735],[-0.35682,0.0,0.93417],[-0.57735,0.57735,0.57735],[0.0,0.93417,0.35682],[0.0,0.93417,-0.35682],[0.57735,0.57735,-0.57735],[0.93417,-0.35682,0.0],[0.35682,0.0,0.93417],[0.57735,-0.57735,0.57735],[0.57735,0.57735,0.57735],[0.93417,0.35682,0.0]],"E":[[0,3],[0,6],[0,8],[1,3],[1,7],[1,13],[2,3],[2,5],[2,14],[4,6],[4,9],[4,17],[5,6],[5,15],[7,8],[7,11],[8,9],[9,10],[10,11],[10,16],[11,12],[12,13],[12,18],[13,14],[14,19],[15,17],[15,19],[16,17],[16,18],[18,19]],"F":[[16,10,9,4,17],[9,10,11,7,8],[17,4,6,5,15],[5,6,0,3,2],[4,9,8,0,6],[18,16,17,15,19],[8,7,1,3,0],[10,16,18,12,11],[11,12,13,1,7],[19,15,5,2,14],[1,13,14,2,3],[12,18,19,14,13]]},"trunc_tetra":{"name":"trunc_tetra","V":[[0.90453,0.30151,0.30151],[0.90453,-0.30151,-0.30151],[0.30151,0.90453,0.30151],[-0.30151,0.90453,-0.30151],[0.30151,0.30151,0.90453],[-0.30151,-0.30151,0.90453],[0.30151,-0.30151,-0.90453],[-0.30151,0.30151,-0.90453],[0.30151,-0.90453,-0.30151],[-0.30151,-0.90453,0.30151],[-0.90453,0.30151,-0.30151],[-0.90453,-0.30151,0.30151]],"E":[[0,1],[0,2],[0,4],[1,6],[1,8],[2,3],[2,4],[3,7],[3,10],[4,5],[5,9],[5,11],[6,7],[6,8],[7,10],[8,9],[9,11],[10,11]],"F":[[1,8,6],[10,3,7],[5,11,9],[4,0,2],[3,2,0,1,6,7],[9,11,10,7,6,8],[4,5,9,8,1,0],[5,4,2,3,10,11]]},"ico_z":{"name":"ico_z","V":[[0.0,-0.0,1.0],[0.52573,-0.72361,0.44721],[0.85065,0.27639,0.44721],[0.0,-0.89443,-0.44721],[0.52573,0.72361,-0.44721],[-0.85065,0.27639,0.44721],[0.0,0.89443,0.44721],[-0.52573,-0.72361,0.44721],[0.85065,-0.27639,-0.44721],[0.0,0.0,-1.0],[-0.52573,0.72361,-0.44721],[-0.85065,-0.27639,-0.44721]],"E":[[0,1],[0,2],[0,5],[0,6],[0,7],[1,2],[1,3],[1,7],[1,8],[2,4],[2,6],[2,8],[3,7],[3,8],[3,9],[3,11],[4,6],[4,8],[4,9],[4,10],[5,6],[5,7],[5,10],[5,11],[6,10],[7,11],[8,9],[9,10],[9,11],[10,11]],"F":[[3,11,9],[0,1,2],[0,2,6],[0,6,5],[6,2,4],[2,8,4],[4,8,9],[8,3,9],[1,3,8],[2,1,8],[0,5,7],[7,5,11],[7,11,3],[0,7,1],[1,7,3],[11,10,9],[10,4,9],[5,10,11],[6,4,10],[5,6,10]]}};
+const META = {
+  tetra:{t:'正四面体',sym:'T_d · 3 重轴',td:'3-design',cond:'一阶(4ch)'},
+  cube:{t:'正六面体（立方体）',sym:'O_h · 4 重轴',td:'3-design',cond:'一阶(4ch)'},
+  octa:{t:'正八面体',sym:'O_h · 4 重轴',td:'3-design',cond:'一阶(4ch)'},
+  ico:{t:'正二十面体',sym:'I_h · 5 重轴',td:'5-design ✓',cond:'1.00'},
+  ico_z:{t:'正二十面体（5 重轴朝 z）',sym:'I_h · 中轴=z',td:'5-design ✓',cond:'1.00'},
+  dodec:{t:'正十二面体',sym:'I_h · 5 重轴',td:'5-design ✓',cond:'三阶(16ch)'},
+  trunc_tetra:{t:'截角四面体',sym:'T_d · 不均匀',td:'否',cond:'≈差'},
+  nine144:{t:'9 点：1 极 + 4 上 + 4 下',sym:'C₄ 分层近似',td:'否',cond:'2.04'},
+  nine33:{t:'9 点：3×3 分层',sym:'C₃ 分层近似',td:'否',cond:'1.80'},
+  cross4:{t:'水平十字阵（对照）',sym:'C₄ 水平',td:'否',cond:'2D 一阶'}
+};
+// 补充两个 9 点 / 十字阵
+function sph(az,el){const a=az*Math.PI/180,e=el*Math.PI/180;return[Math.cos(e)*Math.cos(a),Math.cos(e)*Math.sin(a),Math.sin(e)];}
+GEOM.nine144={V:[sph(0,90),...[0,90,180,270].map(a=>sph(a,30)),...[45,135,225,315].map(a=>sph(a,-30))],E:[],F:[]};
+GEOM.nine33={V:[...[0,120,240].map(a=>sph(a,39.2315)),...[60,180,300].map(a=>sph(a,0)),...[120,240,360].map(a=>sph(a,-39.2315))],E:[],F:[]};
+GEOM.cross4={V:[[1,0,0],[0,1,0],[-1,0,0],[0,-1,0]],E:[[0,1],[1,2],[2,3],[3,0]],F:[]};
+
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const P={R:1.20,A:1.00,c:1.35,k:0.28,tilt:0,omega:12};
+const DEF=JSON.parse(JSON.stringify(P));
+let key='ico_z',psi=0,playing=true,vx=-.32,vy=.6,drag=null,W=0,H=0,DPR=1;
+
+const sel=document.getElementById('sel');
+Object.keys(META).forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=META[k].t;sel.appendChild(o);});
+sel.value=key;sel.onchange=()=>{key=sel.value;refreshHUD();};
+const SL=[['R','阵列半径 R (m)',.6,2.2,.01],['A','蛋 赤道半径 A',.5,1.6,.01],
+ ['c','蛋 半长轴 c',.6,2.2,.01],['k','蛋 偏斜 k',-.6,.6,.01],
+ ['tilt','中轴倾角 (°)',-45,45,1],['omega','自转 ω (°/s)',-60,60,1]];
+const box=document.getElementById('sliders');
+SL.forEach(([id,label,mi,ma,st])=>{
+  const d=document.createElement('div');d.className='row';
+  d.innerHTML=`<label>${label}<b id="v_${id}"></b></label><input type="range" id="s_${id}" min="${mi}" max="${ma}" step="${st}" value="${P[id]}">`;
+  box.appendChild(d);const el=d.querySelector('input'),out=d.querySelector('b');
+  const show=()=>out.textContent=st===1?P[id]:(+P[id]).toFixed(2);show();
+  el.addEventListener('input',()=>{P[id]=+el.value;show();refreshHUD();});
+});
+const cE=document.getElementById('cE'),cF=document.getElementById('cF'),cL=document.getElementById('cL'),
+      cG=document.getElementById('cG'),cA=document.getElementById('cA'),cEgg=document.getElementById('cEgg');
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'⏸ 暂停自转':'▶ 继续自转';};
+document.getElementById('reset').onclick=()=>{Object.assign(P,DEF);psi=0;vx=-.32;vy=.6;
+ SL.forEach(([id,,,st])=>{document.getElementById('s_'+id).value=P[id];
+  document.getElementById('v_'+id).textContent=st===1?P[id]:(+P[id]).toFixed(2);});refreshHUD();};
+
+function refreshHUD(){
+  const g=GEOM[key],m=META[key];
+  document.getElementById('h_title').textContent=m.t;
+  document.getElementById('h_V').textContent=g.V.length+' 只';
+  document.getElementById('h_E').textContent=g.E.length;
+  document.getElementById('h_F').textContent=g.F.length;
+  document.getElementById('h_ft').textContent=g.F.length?[...new Set(g.F.map(f=>f.length))].sort().map(n=>n+' 边形').join('+'):'—';
+  const C=norm(g.V).map(u=>u);let mn=180;
+  for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++){
+    const a=Math.acos(Math.max(-1,Math.min(1,C[i][0]*C[j][0]+C[i][1]*C[j][1]+C[i][2]*C[j][2])))*180/Math.PI;
+    if(a<mn)mn=a;}
+  document.getElementById('h_ang').textContent=mn.toFixed(2)+'°';
+  document.getElementById('h_sym').textContent=m.sym;
+  document.getElementById('h_td').textContent=m.td;
+  document.getElementById('h_cond').textContent=m.cond;
+  document.getElementById('h_R').textContent=P.R.toFixed(2)+' m';
+}
+const norm=V=>V.map(p=>{const l=Math.hypot(...p)||1;return p.map(x=>x/l);});
+
+function resize(){DPR=Math.min(devicePixelRatio||1,2);const r=cv.getBoundingClientRect();W=r.width;H=r.height;
+ cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);}
+addEventListener('resize',resize);resize();
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;vy+=(e.clientX-drag.x)*.006;vx+=(e.clientY-drag.y)*.006;
+ vx=Math.max(-1.4,Math.min(1.4,vx));drag={x:e.clientX,y:e.clientY};});
+cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
+
+const Rz=a=>{const c=Math.cos(a),s=Math.sin(a);return[[c,-s,0],[s,c,0],[0,0,1]];};
+const Rx=a=>{const c=Math.cos(a),s=Math.sin(a);return[[1,0,0],[0,c,-s],[0,s,c]];};
+const Ry=a=>{const c=Math.cos(a),s=Math.sin(a);return[[c,0,s],[0,1,0],[-s,0,c]];};
+const mm=(A,B)=>{const o=[[0,0,0],[0,0,0],[0,0,0]];for(let i=0;i<3;i++)for(let j=0;j<3;j++){let v=0;for(let k=0;k<3;k++)v+=A[i][k]*B[k][j];o[i][j]=v;}return o;};
+const mv=(M,p)=>[M[0][0]*p[0]+M[0][1]*p[1]+M[0][2]*p[2],M[1][0]*p[0]+M[1][1]*p[1]+M[1][2]*p[2],M[2][0]*p[0]+M[2][1]*p[1]+M[2][2]*p[2]];
+let ROT,VIEW;
+const world=p=>mv(ROT,p);
+function proj(p){const q=mv(VIEW,p),f=8,s=f/(f-q[2]),S=Math.min(W,H)*.29;
+ return{x:W/2+q[0]*s*S,y:H/2-q[1]*s*S,z:q[2]};}
+function line(a,b,col,w,dash){ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1;if(dash)ctx.setLineDash(dash);
+ ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();}
+function dot(p,r,col,glow){ctx.save();ctx.fillStyle=col;if(glow){ctx.shadowColor=col;ctx.shadowBlur=glow;}
+ ctx.beginPath();ctx.arc(p.x,p.y,r,0,7);ctx.fill();ctx.restore();}
+function txt(p,s,col,sz){ctx.save();ctx.fillStyle=col;ctx.font=`${sz||10}px -apple-system,sans-serif`;ctx.fillText(s,p.x+7,p.y-6);ctx.restore();}
+
+function eggOf(u){
+  const v=Math.acos(Math.max(-1,Math.min(1,u[2]))),az=Math.atan2(u[1],u[0]);
+  const rho=P.A*Math.sin(v)*(1+P.k*Math.cos(v));
+  return [rho*Math.cos(az),rho*Math.sin(az),P.c*Math.cos(v)];
+}
+function posOf(u){return (cEgg.checked?eggOf(u):u).map(x=>x*P.R);}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.05);last=now;
+  if(playing){psi+=P.omega*Math.PI/180*dt;psi%=Math.PI*2;}
+  ROT=mm(Rx(P.tilt*Math.PI/180),Rz(psi));VIEW=mm(Rx(vx),Ry(vy));
+  ctx.clearRect(0,0,W,H);
+  const g=ctx.createRadialGradient(W/2,H/2,10,W/2,H/2,Math.max(W,H)*.7);
+  g.addColorStop(0,'#101a2c');g.addColorStop(1,'#070b14');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  const G=GEOM[key], V=G.V.map(u=>world(posOf(u)));
+  const P2=V.map(proj);
+  const items=[];
+  // 面（按面中心深度排序）
+  if(cF.checked)G.F.forEach((f,i)=>{
+    const z=f.reduce((s,j)=>s+P2[j].z,0)/f.length;
+    const hue=(i*47+20)%360;
+    items.push({z:z-.001,draw:()=>{
+      ctx.save();ctx.beginPath();ctx.moveTo(P2[f[0]].x,P2[f[0]].y);
+      for(let k=1;k<f.length;k++)ctx.lineTo(P2[f[k]].x,P2[f[k]].y);
+      ctx.closePath();ctx.fillStyle=`hsla(${hue},70%,60%,.13)`;ctx.fill();
+      ctx.strokeStyle=`hsla(${hue},75%,65%,.22)`;ctx.lineWidth=.8;ctx.stroke();ctx.restore();
+    }});
+  });
+  // 棱
+  if(cE.checked)G.E.forEach(([a,b])=>{
+    const z=(P2[a].z+P2[b].z)/2,front=z>0;
+    items.push({z:z+.002,draw:()=>line(P2[a],P2[b],front?'rgba(77,227,193,.62)':'rgba(77,227,193,.28)',front?1.3:.9)});
+  });
+  // 三个黄金矩形（仅 ico / ico_z）
+  if(cG.checked&&(key==='ico'||key==='ico_z')){
+    const phi=(1+Math.sqrt(5))/2;
+    const rect=(A,B)=>{ // A,B 为两正交单位向量 * 半边长
+      const pts=[[1,1],[-1,1],[-1,-1],[1,-1]].map(([s,t])=>world(posOf(
+        [ (A[0]*s+B[0]*t),(A[1]*s+B[1]*t),(A[2]*s+B[2]*t) ].map(x=>x/Math.sqrt(1+phi*phi)))));
+      const q=pts.map(proj);for(let i=0;i<4;i++)line(q[i],q[(i+1)%4],'rgba(255,180,92,.55)',1.4,[4,3]);
+    };
+    rect([0,1,0],[0,0,phi]);rect([1,0,0],[0,phi,0]);rect([phi,0,0],[0,0,1]);
+  }
+  // 中轴 / 双耳
+  if(cA.checked){
+    const L=P.R*1.3;
+    line(proj(world([0,0,-L])),proj(world([0,0,L])),'rgba(150,165,195,.5)',1.2,[5,5]);
+    const O=proj(world([0,0,0]));dot(O,3,'#e8eef7');
+    const d=.18,sL=proj(world([-d/2,0,0])),sR=proj(world([d/2,0,0]));
+    line(sL,sR,'rgba(232,238,247,.4)',1.3);dot(sL,5,'#59a6ff',10);dot(sR,5,'#ff6b7a',10);
+  }
+  // 顶点（喇叭）
+  const t=now/1000;
+  V.forEach((q,i)=>{
+    const p=P2[i],n=Math.hypot(...q)||1;
+    const inn=q.map(x=>-x/n*.13*P.R);
+    items.push({z:p.z+.004,draw:()=>{
+      line(p,proj([q[0]+inn[0],q[1]+inn[1],q[2]+inn[2]]),'rgba(255,180,92,.6)',1.5);
+      const act=.45+.55*Math.abs(Math.sin(1.3*t+i*.81));
+      const hue=22+(i/Math.max(1,V.length))*38;
+      dot(p,3.2+3.4*act,`hsla(${hue},95%,${59+15*act}%,${.5+.5*act})`,8+11*act);
+      if(cL.checked)txt(p,'#'+(i+1),'rgba(255,215,165,.85)',10);
+    }});
+  });
+  items.sort((a,b)=>a.z-b.z);items.forEach(o=>o.draw());
+  document.getElementById('h_psi').textContent=(psi*180/Math.PI).toFixed(1)+'°';
+  requestAnimationFrame(frame);
+}
+refreshHUD();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
