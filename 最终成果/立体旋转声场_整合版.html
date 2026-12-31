@@ -1606,6 +1606,7 @@ async function startAudio(){
     const az=Math.atan2(u[1],u[0]),el=Math.asin(Math.max(-1,Math.min(1,u[2])));
     const v=ac.createGain();v.gain.value=1;vspk.push(v);
     const cL=ac.createConvolver(),cR=ac.createConvolver();
+    cL.normalize=false;cR.normalize=false; // 关闭 ConvolverNode 默认归一化（必须在 buffer 赋值前设，Chrome 在赋 buffer 时按 normalize 预计算，之后再改无效）
     cL.buffer=makeHRIR(ac,az,el,'L',1);
     cR.buffer=makeHRIR(ac,az,el,'R',1);
     v.connect(cL);cL.connect(busL);v.connect(cR);cR.connect(busR);
@@ -1663,7 +1664,7 @@ async function startAudio(){
     entries.forEach(e=>{
       const azs=(e.c===0?-spread:spread)+psi;
       const cosg=e.u[0]*Math.cos(azs)+e.u[1]*Math.sin(azs);
-      const val=orderKernel(ord,cosg)/M*loud*.30;
+      const val=orderKernel(ord,cosg)/M*loud*.90; // ×3 补偿卷积器关闭归一化后的电平（实测白噪 rms≈-20.5 dBFS、峰值<0.32）
       e.g.gain.setTargetAtTime(val,ac.currentTime,.02);
     });
     document.getElementById('a_rot').textContent='ψ='+((psi*180/Math.PI)%360).toFixed(0)+'° · '+P.omega+'°/s'+
